@@ -141,13 +141,19 @@ expect 2 "the destination after a cd is checked" "$(hook "$T" Bash "$(shell "cd 
 expect 0 "inline python that only reads the file is not" "$(hook "$T" Bash "$(shell "python3 -c 'print(open(\"CLAUDE.md\").read())'")")"
 
 echo "block-unsmithed-prose hook, registration:"
-if jq -e '.hooks.PreToolUse[] | select(.matcher == "Write|Edit|MultiEdit|NotebookEdit") | .hooks[] | select(.command | contains("block-unsmithed-prose.sh"))' "$ROOT_DIR/.claude/settings.json" >/dev/null \
+# A tool not installed in this repository has no registration to check, the
+# same rule project-validation.sh applies to each tool's enforcement suite.
+if [ ! -d "$ROOT_DIR/.claude" ]; then
+  echo "  SKIP: Claude Code registration (no .claude/ — Claude Code not installed)"
+elif jq -e '.hooks.PreToolUse[] | select(.matcher == "Write|Edit|MultiEdit|NotebookEdit") | .hooks[] | select(.command | contains("block-unsmithed-prose.sh"))' "$ROOT_DIR/.claude/settings.json" >/dev/null \
   && jq -e '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | contains("block-unsmithed-prose.sh"))' "$ROOT_DIR/.claude/settings.json" >/dev/null; then
   pass "Claude Code registers it on file tools and Bash"
 else
   fail "Claude Code registers it on file tools and Bash"
 fi
-if jq -e '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | contains("block-unsmithed-prose.sh"))' "$ROOT_DIR/.codex/hooks.json" >/dev/null; then
+if [ ! -d "$ROOT_DIR/.codex" ]; then
+  echo "  SKIP: Codex registration (no .codex/ — Codex not installed)"
+elif jq -e '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | contains("block-unsmithed-prose.sh"))' "$ROOT_DIR/.codex/hooks.json" >/dev/null; then
   pass "Codex registers it on Bash"
 else
   fail "Codex registers it on Bash"
