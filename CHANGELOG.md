@@ -6,6 +6,14 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.39.1 - 2026-11-30
+
+### Fixed
+
+- `.ai-policy/scripts/test-unsmithed-prose-hook.sh`: the Codex and Claude Code registration checks skip when that tool's directory is absent, so validation no longer fails, and blocks every push, in a repository installed without Codex ([#445]).
+
+[#445]: https://github.com/philippe-ths/ai-coding-workflow/issues/445
+
 ## 5.39.0 - 2026-11-18
 
 A change whose effect runs through a model can now be tested by the workflow itself: old against new on varied cases, against a bar set first, ending in works, does not work, or cannot be tested this way, without the human judging outputs.
