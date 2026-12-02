@@ -12,7 +12,7 @@ Agents stop leaving comments in code that a later session would read as current 
 
 ### Added
 
-- `.ai-policy/scripts/check-code-comments.sh` and `.ai-policy/scripts/code-comments.awk`: the pre-commit hook refuses a commit whose added code lines carry a comment other than a tool directive (shebang, linter or type-checker suppression, SPDX licence line), each in its bare form with no words after it and at most 100 characters, across shell, Python and Elixir (docstrings included), JavaScript and TypeScript, C-family, SQL, markup, template languages, ini and other languages ([#453]). Existing comments, moved files, lines a merge brings in from the other branch, and `vendor/`, `node_modules/` and `third_party/` pass. The allowed set is fixed: nothing in `policy.env` or the environment widens it. A file type the check does not know is not checked.
+- `.ai-policy/scripts/check-code-comments.sh` and `.ai-policy/scripts/code-comments.awk`: the pre-commit hook refuses a commit whose added code lines carry a comment other than a tool directive (shebang, linter or type-checker suppression, SPDX licence line), each in its bare form with no words after it and at most 100 characters, across shell, Python and Elixir (docstrings included), JavaScript and TypeScript, C-family, SQL, markup, template languages, ini and other languages ([#453]). Existing comments, moved files, lines a merge brings in from the other branch, and `vendor/`, `node_modules/` and `third_party/` pass. The allowed set is fixed: nothing in `policy.env`, the environment or git's diff settings widens it, and a scan that fails refuses the commit. A file type the check does not know is not checked; known misses are tracked in [#459].
 
 ### Changed
 
@@ -20,6 +20,7 @@ Agents stop leaving comments in code that a later session would read as current 
 - `.githooks/pre-commit`: runs the comment check after the protected-branch check.
 
 [#453]: https://github.com/philippe-ths/ai-coding-workflow/issues/453
+[#459]: https://github.com/philippe-ths/ai-coding-workflow/issues/459
 
 ## 5.40.0 - 2026-12-02
 

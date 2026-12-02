@@ -161,6 +161,44 @@ expect "vue template comment" 1 a.vue <<'EOF'
 <template><!-- because --></template>
 EOF
 
+expect "prose inside a block opened by a directive" 1 a.js <<'EOF'
+/* eslint-disable
+   This module retries because the upstream API flakes.
+*/
+EOF
+expect "mypy directive with a prose token" 1 a.py <<'EOF'
+x = 1  # mypy: retry-because-the-api-flakes
+EOF
+expect "here-string does not hide a later comment" 1 a.sh <<'EOF'
+tr a b <<<abc
+# prose after it
+EOF
+expect "yaml sibling key after a list-item block scalar" 1 a.yml <<'EOF'
+steps:
+      - run: |
+          echo hi
+        shell: bash # explains shell choice
+EOF
+expect "terraform slash comment" 1 a.tf <<'EOF'
+resource "x" "y" {} // explains it
+EOF
+expect "ruby begin block" 1 a.rb <<'EOF'
+=begin
+explains it
+=end
+EOF
+expect "perl pod" 1 a.pl <<'EOF'
+=pod
+explains it
+=cut
+EOF
+expect "prose added inside an existing docstring" 1 a.py <<'EOF'
+def f():
+    """
+    second line of prose
+    """
+EOF
+
 echo "Allows tool directives"
 expect "bare factory-path-ok marker" 0 a.sh <<'EOF'
 echo x # factory-path-ok
@@ -221,6 +259,33 @@ package main
 EOF
 
 echo "Leaves non-comments alone"
+expect "terraform heredoc holding a shebang" 0 a.tf <<'EOF'
+user_data = <<-EOF2
+  #!/bin/bash
+  # setup
+  EOF2
+EOF
+expect "php heredoc holding css" 0 a.php <<'EOF'
+<?php
+$css = <<<CSS
+#header { color: red; }
+CSS;
+EOF
+expect "ruby lowercase squiggly heredoc" 0 a.rb <<'EOF'
+t = <<~md
+  # Heading
+md
+EOF
+expect "triple-quoted strings inside brackets" 0 b.py <<'EOF'
+query = (
+    """SELECT 1
+    FROM t"""
+)
+EOF
+expect "rule list continuing a directive block" 0 b.js <<'EOF'
+/* eslint-disable
+   no-console, no-alert */
+EOF
 expect "python strings inside brackets" 0 a.py <<'EOF'
 msg = (
     "part one "
@@ -412,6 +477,44 @@ git add theirs.sh
 set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
 if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: merge still refuses a comment added while resolving"; else FAIL=$((FAIL + 1)); echo "  FAIL: merge still refuses a comment added while resolving (got $got)"; fi
 git merge --abort
+git checkout -q -b other2
+printf 'a=1\nb=2 # from other2\n' > mixed.sh
+printf 'one\n' > both2.txt
+git add mixed.sh both2.txt
+git commit -qm theirs2 --no-verify
+git checkout -q feature/work
+printf 'two\n' > both2.txt
+git add both2.txt
+git commit -qm ours2 --no-verify
+git merge -q other2 >/dev/null 2>&1 || true
+printf 'resolved\n' > both2.txt
+printf 'a=1\nb=2 # from other2\nc=3\n' > mixed.sh
+git add both2.txt mixed.sh
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: merge passes an incoming comment in a file the resolution also edits"; else FAIL=$((FAIL + 1)); echo "  FAIL: merge passes an incoming comment in a file the resolution also edits (got $got)"; fi
+git merge --abort
+
+printf 'one\n# old human comment\nthree\n' > ctx.sh
+git add ctx.sh
+git commit -qm ctx --no-verify
+printf 'ONE\n# old human comment\nTHREE\n' > ctx.sh
+git add ctx.sh
+set +e; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.interHunkContext GIT_CONFIG_VALUE_0=10 "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: diff settings do not flag an unchanged comment"; else FAIL=$((FAIL + 1)); echo "  FAIL: diff settings do not flag an unchanged comment (got $got)"; fi
+printf 'ONE\n# old human comment\nTHREE # new prose\n' > ctx.sh
+git add ctx.sh
+for cfg in diff.noprefix=true diff.mnemonicPrefix=true diff.dstPrefix=x/; do
+  set +e; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="${cfg%%=*}" GIT_CONFIG_VALUE_0="${cfg#*=}" "$CHECK" >/dev/null 2>&1; got=$?; set -e
+  if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: $cfg does not switch the check off"; else FAIL=$((FAIL + 1)); echo "  FAIL: $cfg does not switch the check off (got $got)"; fi
+done
+reset_index
+printf 'x\n' > broken.sh
+git add broken.sh
+printf 'BEGIN { this is not awk\n' > .ai-policy/scripts/code-comments.awk
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+git checkout -q -- .ai-policy/scripts/code-comments.awk
+if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: a scanner error refuses the commit"; else FAIL=$((FAIL + 1)); echo "  FAIL: a scanner error refuses the commit (got $got)"; fi
+reset_index
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

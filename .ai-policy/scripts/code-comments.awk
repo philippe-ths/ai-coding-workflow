@@ -27,7 +27,7 @@ function persists(q) {
 }
 
 function hash_like() {
-  return family == "hash" || family == "yaml" || family == "toml" || family == "ruby" || family == "elixir"
+  return family == "hash" || family == "yaml" || family == "toml" || family == "ruby" || family == "elixir" || family == "hcl"
 }
 
 function template() {
@@ -48,7 +48,9 @@ function opens_quote(c) {
 
 function line_marker(line, i, c, prev) {
   if (family == "python") return c == "#"
-  if (hash_like()) return c == "#" && (i == 1 || prev == " " || prev == "\t")
+  if (hash_like() && c == "#" && (i == 1 || prev == " " || prev == "\t")) return 1
+  if (family == "hcl" && substr(line, i, 2) == "//" && (i == 1 || prev == " " || prev == "\t")) return 1
+  if (hash_like()) return 0
   if (family == "php" && c == "#" && substr(line, i + 1, 1) != "[") return 1
   if (family == "scss" && prev == "(") return 0
   if (family == "component") return substr(line, i, 2) == "//" && (i == 1 || prev == " " || prev == "\t")
@@ -61,7 +63,7 @@ function line_marker(line, i, c, prev) {
 }
 
 function block_opener(line, i, prev) {
-  if ((slash_like() || family == "css" || family == "dash") && substr(line, i, 2) == "/*" && prev != "\\") {
+  if ((slash_like() || family == "css" || family == "dash" || family == "hcl") && substr(line, i, 2) == "/*" && prev != "\\") {
     OPEN_LEN = 2; return "*/"
   }
   if (family == "dash" && substr(line, i, 4) == "--[[") { OPEN_LEN = 4; return "]]" }
@@ -78,9 +80,11 @@ function block_opener(line, i, prev) {
 
 function heredoc_word(rest,    mode) {
   mode = "none"
-  if (family == "ruby") {
+  if (family == "ruby" || family == "hcl" || family == "php") {
     if (substr(rest, 1, 1) == "~" || substr(rest, 1, 1) == "-") { mode = "ws"; rest = substr(rest, 2) }
+    if (family != "ruby") { mode = "ws"; sub(/^[ \t]+/, "", rest) }
     sub(/^["'`]/, "", rest)
+    if (mode == "ws" && match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) return substr(rest, 1, RLENGTH) ":" mode
     if (match(rest, /^[A-Z_][A-Z0-9_]*/)) return substr(rest, 1, RLENGTH) ":" mode
     return ""
   }
@@ -113,7 +117,8 @@ BEGIN {
     "shellcheck(" S "(disable|enable|source|shell|external-sources)=" L ")+" \
     "|noqa(:[ \t]*" L ")?" \
     "|type:[ \t]*ignore(\\[" L "\\])?" \
-    "|(pyright|mypy):[ \t]*" T "(\\[" L "\\])?" \
+    "|(pyright|mypy):[ \t]*(ignore|strict|basic|standard|ignore-errors)(\\[" L "\\])?" \
+    "|mypy:[ \t]*(disable|enable)-error-code=" L \
     "|pylint:[ \t]*(disable|enable)=" L \
     "|ruff:[ \t]*noqa(:[ \t]*" L ")?" \
     "|fmt:[ \t]*(off|on|skip)" \
@@ -163,13 +168,20 @@ BEGIN {
   count = split(lines, list, " ")
   for (k = 1; k <= count; k++) if (list[k] != "") added[list[k] + 0] = 1
   MAX_DIRECTIVE = 100
-  quote = ""; block = ""; heredoc = ""; queue = ""; stack = ""; docstring = 0; scalar_indent = -1; depth = 0
+  quote = ""; block = ""; heredoc = ""; queue = ""; stack = ""; docstring = 0; scalar_indent = -1; depth = 0; pod = ""
 }
 
 {
   line = $0
   flagged = 0
   if (NR == 1 && line ~ /^#!/) next
+  if (pod != "") {
+    flag()
+    if (line ~ ("^" pod)) pod = ""
+    next
+  }
+  if (family == "ruby" && ext == "rb" && line ~ /^=begin/) { pod = "=end"; flag(); next }
+  if (family == "ruby" && ext != "rb" && line ~ /^=[a-z]/) { pod = "=cut"; flag(); next }
   if (heredoc != "") {
     t = line
     if (heredoc_mode == "tab") sub(/^\t+/, "", t)
@@ -193,6 +205,12 @@ BEGIN {
     if (block != "") {
       j = index(substr(line, i), block)
       if (!block_ok) flag()
+      else {
+        seg = (j == 0) ? substr(line, i) : substr(line, i, j - 1)
+        seg = trim(seg)
+        sub(/^[*]+[ \t]*/, "", seg)
+        if (seg != "" && seg !~ ("^" L "$")) flag()
+      }
       if (j == 0) { i = n + 1; break }
       i = i + j - 1 + length(block)
       block = ""
@@ -230,7 +248,8 @@ BEGIN {
       if (substr(line, i, 2) == "((") { stack = stack "A"; i += 2; continue }
       if (c == "\"" || c == "'" || c == "`" || c == "(") { stack = stack c; i++; continue }
       if (c == ")" && top == "(") { stack = substr(stack, 1, length(stack) - 1); i++; continue }
-      if (substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
+      if (substr(line, i, 3) == "<<<") { i += 3; continue }
+      if (substr(line, i, 2) == "<<") {
         w = heredoc_word(substr(line, i + 2))
         if (w != "") pending = (pending == "") ? w : pending " " w
         i += 2
@@ -264,7 +283,11 @@ BEGIN {
       if (!block_ok) flag()
       break
     }
-    if (family == "ruby" && substr(line, i, 2) == "<<") {
+    if (family == "php" && substr(line, i, 3) == "<<<") {
+      w = heredoc_word(substr(line, i + 3))
+      if (w != "") { pending = (pending == "") ? w : pending " " w; i += 3; continue }
+    }
+    if ((family == "ruby" || family == "hcl") && substr(line, i, 2) == "<<") {
       w = heredoc_word(substr(line, i + 2))
       if (w != "") { pending = (pending == "") ? w : pending " " w; i += 2; continue }
     }
@@ -286,5 +309,5 @@ BEGIN {
     i++
   }
   if (pending != "") { queue = pending; next_heredoc() }
-  if (family == "yaml" && line ~ /(:|^[ \t]*-)[ \t]+[|>][-+0-9]*[ \t]*(#.*)?$/) scalar_indent = indent_of(line)
+  if (family == "yaml" && line ~ /(:|^[ \t]*-)[ \t]+[|>][-+0-9]*[ \t]*(#.*)?$/) { match(line, /^[ \t]*(-[ \t]+)*/); scalar_indent = RLENGTH }
 }

@@ -29,7 +29,8 @@ family_by_name() {
     mdx) echo mdx ;;
     php) echo php ;;
     scss|less) echo scss ;;
-    r|R|tf|tfvars|hcl|nix|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
+    tf|tfvars|hcl) echo hcl ;;
+    r|R|nix|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
     js|jsx|mjs|cjs|ts|tsx|mts|cts) echo js ;;
     go|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|cs|java|kt|kts|swift|scala|sc|dart|groovy|gradle|proto|zig|sol|fs|fsx|jsonc|json5) echo slash ;;
     css) echo css ;;
@@ -66,7 +67,9 @@ excluded() {
 }
 
 added_lines() {
-  git -c core.quotePath=false diff --cached -M -U0 --no-color --no-ext-diff --diff-filter=ACMR "$@" | awk '
+  git -c core.quotePath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+    diff --cached -M -U0 --inter-hunk-context=0 --src-prefix=a/ --dst-prefix=b/ \
+    --no-color --no-ext-diff --diff-filter=ACMRT "$@" | awk '
   /^\+\+\+ / {
     if (path != "") print path "\t" lines
     path = substr($0, 5); sub(/\t$/, "", path); lines = ""
@@ -107,7 +110,10 @@ while IFS="$(printf '\t')" read -r path lines; do
   family="$(family_by_name "$path")"
   [ -n "$family" ] || family="$(family_by_shebang "$path")"
   [ -n "$family" ] || continue
-  hits="$(git show ":$path" | awk -v family="$family" -v ext="${path##*.}" -v lines="$lines" -f "$SCANNER")" || true
+  if ! hits="$(git show ":$path" | awk -v family="$family" -v ext="${path##*.}" -v lines="$lines" -f "$SCANNER")"; then
+    echo "Commit refused: the comment check could not scan $path."
+    exit 1
+  fi
   [ -n "$hits" ] || continue
   while IFS="$(printf '\t')" read -r number text; do
     FOUND="$FOUND  $path:$number: $text
