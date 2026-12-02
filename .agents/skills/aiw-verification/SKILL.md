@@ -72,12 +72,13 @@ A reviewer asked whether work is good says yes.
 A reviewer asked to find where work fails finds things.
 Ask the second question before presenting work for the human's done decision.
 
-Drive it with a sub-agent that did not write the change.
-It is not the end-to-end runner: that one observes behaviour, this one reads what the change claims against what was asked for and tries to break the claim.
+Drive it with two sub-agents, run in parallel, neither of which wrote the change or sees the other's findings: one hunting for where the change is wrong, one for where it is not what was asked.
+Neither is the end-to-end runner: that one observes behaviour, these read what the change claims and try to break the claim.
+One reviewer holding both questions lets the findings on one mask the other: a reviewer that has found three weak tests feels thorough and stops looking, and a summary that dropped the heading the human asked for goes through.
 
 ### What it is given, and what is withheld
 
-Give it the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope and file list; then the diff, and the evidence part 2 cites. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
+Give each the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope and file list; then the diff, and the evidence part 2 cites. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
 
 Withhold the implementer's transcript, reasoning, and narrative.
 The narrative is what makes a wrong reading sound right.
@@ -85,16 +86,23 @@ A reviewer that has read why the code was written this way will accept that it i
 
 ### What it is asked to find
 
-Ask it to find failures, not to assess quality.
-Name the three it is hunting:
+Ask each to find failures, not to assess quality, and name what it is hunting.
+
+The correctness reviewer:
+
+- Tests that would still pass if the code under them were wrong.
+- What part 1 should have named and did not: something that reads or derives from what the change moved.
+
+The request reviewer:
 
 - Work that satisfies the issue or the plan and not the human's words, or their words and not their intent.
 - Change beyond what the plan named: files the plan did not list, and work inside listed files that the plan did not call for.
-- Tests that would still pass if the code under them were wrong.
 
-The second is half mechanical, because the plan names files and the diff names files.
-The third has a deterministic form wherever the tooling exists: change the code and see whether a test fails.
+Weak tests have a deterministic form wherever the tooling exists: change the code and see whether a test fails.
 Prefer it, and where it does not exist ask the reviewer to name, for each test, the breakage that test would catch.
+Unplanned change is half mechanical, because the plan names files and the diff names files.
+
+Report the two sets of findings separately, in the pull request beside the justification, each under its reviewer; merged into one list, the axis a finding came from is lost, and with it which question went unanswered.
 
 ### What its findings are worth
 
@@ -116,7 +124,7 @@ It runs on every task at the Standard or Full ceremony tier (aiw-planning), and 
 At Light, the intent check aiw-validation leaves to this pass is yours: before the justification, re-read the request against the change for work that satisfies its words and not its intent.
 Instruction files that direct an agent are what the system does, so prose is not exempt by being prose.
 A change that alters no behaviour of any kind skips this the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion.
-If the sub-agent it needs is unavailable, that is the next section, not this one.
+If the sub-agents it needs are unavailable, that is the next section, not this one.
 
 ## When the Committed Method Cannot Run
 

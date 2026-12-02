@@ -6,6 +6,15 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.40.0 - 2026-12-02
+
+### Changed
+
+- `.claude/skills/aiw-verification/SKILL.md` and its `.agents/skills/` copy: the refuting pass runs as two fresh-context reviewers in parallel, one for whether the change is correct and one for whether it is what was asked, with their findings reported separately in the pull request ([#451]).
+- `.claude/skills/aiw-validation/SKILL.md` and its `.agents/skills/` copy: the intent check points to the request reviewer.
+
+[#451]: https://github.com/philippe-ths/ai-coding-workflow/issues/451
+
 ## 5.39.2 - 2026-12-02
 
 ### Fixed
