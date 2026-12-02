@@ -164,10 +164,15 @@ function scan_c_like(    skip) {
   }
 }
 
-function opens_value(    k, ch) {
-  for (k = i - 1; k >= 1; k--) {
+function opens_value(    k, ch, start) {
+  k = i - 1
+  while (k >= 1) {
     ch = substr(line, k, 1)
-    if (ch != " " && ch != "\t") return index(":-[{,?", ch) > 0
+    if (ch == " " || ch == "\t") { k--; continue }
+    start = k
+    while (start > 1 && index(" \t", substr(line, start - 1, 1)) == 0) start--
+    if (index("!&", substr(line, start, 1)) > 0) { k = start - 1; continue }
+    return index(":-[{,?", ch) > 0
   }
   return 1
 }
@@ -250,7 +255,7 @@ BEGIN {
   line = $0
   sub(/\r$/, "", line)
   flagged = 0
-  if (NR == 1 && family != "yaml" && family != "go" && line ~ /^#![ \t]*\/[^#]*$/) next
+  if (NR == 1 && family != "yaml" && line ~ /^#![ \t]*\/[^ \t#\/][^#]*$/) next
   if (heredoc != "") {
     t = line
     if (heredoc_mode == "tab") sub(/^\t+/, "", t)

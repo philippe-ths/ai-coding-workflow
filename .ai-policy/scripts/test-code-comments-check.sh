@@ -222,6 +222,15 @@ expect "class one-line docstring" 1 cd.py <<'EOF'
 class A: """Explains A."""
 EOF
 
+expect "shebang path in yaml" 1 sb.yml <<'EOF'
+#!/bin/x
+a: 1
+EOF
+expect "bang slash with prose" 1 sb.py <<'EOF'
+#!/ we keep this until the migration
+x = 1
+EOF
+
 echo "Allows tool directives"
 expect "bare factory-path-ok marker" 0 a.sh <<'EOF'
 echo x # factory-path-ok
@@ -337,6 +346,28 @@ image: node:20 # v20.11.1
 EOF
 
 echo "Leaves non-comments alone"
+expect "spaced shebang" 0 sp.sh <<'EOF'
+#! /bin/sh
+echo hi
+EOF
+expect "yaml quoted key at column one" 0 qk.yml <<'EOF'
+"k # x": v
+EOF
+expect "yaml quotes after each value opener" 0 qo.yml <<'EOF'
+- "x # y"
+- ["b # c"]
+- {"k # x": 1}
+- [a, "d # e"]
+? "f # g"
+: 1
+EOF
+expect "yaml quoted value after a tag or anchor" 0 qt.yml <<'EOF'
+a: !!str "x # y"
+b: &anc "x # y"
+c: !Sub "Stack #${N}"
+d: &x !!str 'p # q'
+- !!str "x # y"
+EOF
 expect "yaml unclosed quote mid-value" 0 uq.yml <<'EOF'
 title: The "best
 url: "a # b"
