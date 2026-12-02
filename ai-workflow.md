@@ -47,7 +47,7 @@ Do not do any of the following under any circumstances:
 - NEVER silently expand scope or introduce unrelated changes.
 - NEVER claim the issue is nearly complete while the root cause is still unknown.
 - NEVER hardcode sensitive values.
-- NEVER write a comment in code other than a tool directive, such as a shebang, a linter or type-checker suppression, or an SPDX licence line, and avoid even those where the code can change instead. A comment reads to the next session as current fact after the code has moved on, so the reason for a change goes in its commit message, pull request or issue, which are dated. The pre-commit hook refuses any other comment on an added line of Python, JavaScript, TypeScript, shell, Go or YAML; in other languages the rule holds without it.
+- NEVER write a comment in code other than a tool directive, such as a shebang, a linter or type-checker suppression, or an SPDX licence line, and avoid even those where the code can change instead. A comment reads to the next session as current fact after the code has moved on, so the reason for a change goes in its commit message, pull request or issue, which are dated, and anything a skill asks you to mark or record in code goes in a name, a named constant, an assertion or skip message, or a file beside it. The pre-commit hook refuses any other comment on an added line of Python, JavaScript, TypeScript, shell, Go or YAML; in other languages the rule holds without it.
 - NEVER bypass deterministic policy checks or treat them as optional.
 
 ## Build and Teach
