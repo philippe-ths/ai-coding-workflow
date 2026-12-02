@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+set -eu
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCANNER="$SCRIPT_DIR/code-comments.awk"
+cd "$ROOT_DIR"
+
+if [ -f .ai-policy/policy.env ]; then
+  # shellcheck disable=SC1091
+  . .ai-policy/policy.env
+fi
+: "${CODE_COMMENT_EXCLUDE=vendor/* */vendor/* node_modules/* */node_modules/* third_party/* */third_party/* *.min.js *.min.css}"
+: "${CODE_COMMENT_DIRECTIVES=}"
+
+family_by_name() {
+  local base="${1##*/}"
+  case "$base" in
+    Makefile|GNUmakefile|*.mk|Dockerfile|Dockerfile.*|*.dockerfile|Rakefile|Gemfile|Brewfile|Vagrantfile|Podfile) echo hash; return ;;
+    *.*) ;;
+    *) echo ""; return ;;
+  esac
+  case "${base##*.}" in
+    sh|bash|zsh|ksh|bats) echo shell ;;
+    py|pyi|pyw) echo python ;;
+    rb|pl|pm|r|R|yaml|yml|toml|tf|tfvars|hcl|nix|ex|exs|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
+    js|jsx|mjs|cjs|ts|tsx|mts|cts) echo js ;;
+    go|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|cs|java|kt|kts|swift|scala|sc|dart|groovy|gradle|proto|zig|sol|fs|fsx|php|scss|less|jsonc|json5) echo slash ;;
+    css) echo css ;;
+    sql|lua|hs|elm|ada|adb|ads|purs|vhd|vhdl) echo dash ;;
+    html|htm|xml|xhtml|vue|svelte|svg|xsl|xslt) echo markup ;;
+    clj|cljs|cljc|edn|el|lisp|lsp|scm|rkt) echo semi ;;
+    *) echo "" ;;
+  esac
+}
+
+family_by_shebang() {
+  local first
+  first="$(git show ":$1" 2>/dev/null | head -n 1)" || true
+  case "$first" in
+    '#!'*python*) echo python ;;
+    '#!'*node*|'#!'*deno*|'#!'*bun*) echo js ;;
+    '#!'*ruby*|'#!'*perl*) echo hash ;;
+    '#!'*sh*) echo shell ;;
+    *) echo "" ;;
+  esac
+}
+
+excluded() {
+  local glob
+  set -f
+  for glob in $CODE_COMMENT_EXCLUDE; do
+    # shellcheck disable=SC2053
+    if [[ "$1" == $glob ]]; then set +f; return 0; fi
+  done
+  set +f
+  return 1
+}
+
+ADDED="$(git -c core.quotePath=false diff --cached -M -U0 --no-color --no-ext-diff --diff-filter=ACMR | awk '
+  /^\+\+\+ / {
+    if (path != "") print path "\t" lines
+    path = substr($0, 5); sub(/\t$/, "", path); lines = ""
+    if (substr(path, 1, 2) == "b/") path = substr(path, 3); else path = ""
+    next
+  }
+  /^@@ / && path != "" {
+    if (!match($0, /\+[0-9]+(,[0-9]+)?/)) next
+    spec = substr($0, RSTART + 1, RLENGTH - 1)
+    start = spec + 0; cnt = 1
+    if (index(spec, ",")) cnt = substr(spec, index(spec, ",") + 1) + 0
+    for (k = 0; k < cnt; k++) lines = lines " " (start + k)
+  }
+  END { if (path != "") print path "\t" lines }
+')"
+
+[ -n "$ADDED" ] || exit 0
+
+FOUND=""
+while IFS="$(printf '\t')" read -r path lines; do
+  [ -n "$path" ] && [ -n "$lines" ] || continue
+  case "$path" in \"*) continue ;; esac
+  excluded "$path" && continue
+  family="$(family_by_name "$path")"
+  [ -n "$family" ] || family="$(family_by_shebang "$path")"
+  [ -n "$family" ] || continue
+  hits="$(git show ":$path" | awk -v family="$family" -v lines="$lines" -v extra="$CODE_COMMENT_DIRECTIVES" -f "$SCANNER")" || true
+  [ -n "$hits" ] || continue
+  while IFS="$(printf '\t')" read -r number text; do
+    FOUND="$FOUND  $path:$number: $text
+"
+  done <<EOF
+$hits
+EOF
+done <<EOF
+$ADDED
+EOF
+
+[ -n "$FOUND" ] || exit 0
+
+COUNT="$(printf '%s' "$FOUND" | grep -c '')"
+echo "Commit refused: $COUNT comment line(s) in staged code that are not tool directives."
+printf '%s' "$FOUND" | head -n 20
+[ "$COUNT" -le 20 ] || echo "  ...and $((COUNT - 20)) more."
+cat <<'MSG'
+Only tool directives may be comments: a shebang, a linter or type-checker suppression,
+an SPDX licence line. A comment beside the code reads as current fact to the next
+session even after the code has moved on. Remove each one: say what the code means
+through its names and structure, and put the reason for a change in the commit
+message, pull request or issue, which are dated.
+MSG
+exit 1

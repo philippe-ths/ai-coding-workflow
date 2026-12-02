@@ -1,6 +1,6 @@
 # AI Workflow
 
-Version: 5.40.0
+Version: 5.41.0
 
 ## First Principles
 
@@ -47,6 +47,7 @@ Do not do any of the following under any circumstances:
 - NEVER silently expand scope or introduce unrelated changes.
 - NEVER claim the issue is nearly complete while the root cause is still unknown.
 - NEVER hardcode sensitive values.
+- NEVER write a comment in code other than a tool directive, such as a shebang, a linter or type-checker suppression, or an SPDX licence line, and avoid even those where the code can change instead. A comment reads to the next session as current fact after the code has moved on, so the reason for a change goes in its commit message, pull request or issue, which are dated. The pre-commit hook refuses any other comment on an added line.
 - NEVER bypass deterministic policy checks or treat them as optional.
 
 ## Build and Teach

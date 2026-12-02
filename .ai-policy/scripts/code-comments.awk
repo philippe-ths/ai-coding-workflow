@@ -1,0 +1,161 @@
+function trim(s) {
+  sub(/^[ \t]+/, "", s)
+  sub(/[ \t]+$/, "", s)
+  return s
+}
+
+function is_directive(text) {
+  text = trim(text)
+  if (text ~ DIRECTIVE) return 1
+  if (extra != "" && text ~ extra) return 1
+  return 0
+}
+
+function flag() {
+  if ((NR in added) && !flagged) {
+    printf "%d\t%s\n", NR, $0
+    flagged = 1
+  }
+}
+
+function persists(q) {
+  if (length(q) == 3) return 1
+  if (q == "`") return 1
+  if (family == "semi") return 1
+  return 0
+}
+
+function opens_quote(c) {
+  if (family == "markup") return 0
+  if (family == "semi") return c == "\""
+  if (c == "\"" || c == "'") return 1
+  if (c == "`") return family == "js" || family == "slash"
+  return 0
+}
+
+function line_marker(line, i, c, prev) {
+  if (family == "python") return c == "#"
+  if (family == "hash") return c == "#" && (i == 1 || prev == " " || prev == "\t")
+  if (family == "js" || family == "slash") return substr(line, i, 2) == "//" && prev != ":" && prev != "\\"
+  if (family == "dash") return substr(line, i, 2) == "--" && substr(line, i, 4) != "--[["
+  if (family == "semi") return c == ";"
+  return 0
+}
+
+function block_opener(line, i, prev) {
+  if ((family == "js" || family == "slash" || family == "css" || family == "dash") && substr(line, i, 2) == "/*" && prev != "\\") {
+    OPEN_LEN = 2; return "*/"
+  }
+  if (family == "dash" && substr(line, i, 4) == "--[[") { OPEN_LEN = 4; return "]]" }
+  if (family == "dash" && substr(line, i, 2) == "{-") { OPEN_LEN = 2; return "-}" }
+  if (family == "markup" && substr(line, i, 4) == "<!--") { OPEN_LEN = 4; return "-->" }
+  return ""
+}
+
+function heredoc_word(rest,    w) {
+  heredoc_strip = 0
+  if (substr(rest, 1, 1) == "-") { heredoc_strip = 1; rest = substr(rest, 2) }
+  sub(/^[ \t]+/, "", rest)
+  sub(/^["'\\]/, "", rest)
+  if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) return substr(rest, 1, RLENGTH)
+  return ""
+}
+
+BEGIN {
+  DIRECTIVE = "^(shellcheck[ \t]|noqa|type:[ \t]*ignore|pyright:|mypy:|pylint:|ruff:|fmt:[ \t]*(off|on|skip)|isort:|pragma:|nosec|-\\*-.*coding|coding[:=]|vim?:|frozen_string_literal:|encoding:|rubocop:|eslint-disable|eslint-enable|eslint[ \t]|@ts-(expect-error|ignore|nocheck|check)|prettier-ignore|istanbul[ \t]+ignore|c8[ \t]+ignore|v8[ \t]+ignore|biome-ignore|deno-lint-ignore|deno-fmt-ignore|@jsx|@flow|/[ \t]*<reference|go:[a-z]|\\+build[ \t]|nolint|NOLINT|NOSONAR|clang-format[ \t]+(off|on)|cppcheck-suppress|IWYU[ \t]+pragma|swiftlint:|noinspection|@phpstan-|@psalm-|phpcs:|stylelint-(disable|enable)|tflint-ignore|checkov:skip|trivy:ignore|tfsec:ignore|hadolint[ \t]|yamllint[ \t]|syntax=|escape=|cspell:|codespell:ignore|\\+goose[ \t]|\\+migrate[ \t]|SPDX-License-Identifier:|Copyright[ \t]+(\\([cC]\\)|©|[0-9]))"
+  count = split(lines, list, " ")
+  for (k = 1; k <= count; k++) if (list[k] != "") added[list[k] + 0] = 1
+  quote = ""; block = ""; heredoc = ""; stack = ""
+}
+
+{
+  line = $0
+  flagged = 0
+  if (NR == 1 && line ~ /^#!/) next
+  if (heredoc != "") {
+    t = line
+    if (heredoc_strip_active) sub(/^\t+/, "", t)
+    if (t == heredoc) heredoc = ""
+    next
+  }
+  if (quote != "" && !persists(quote)) quote = ""
+  pending = ""
+  n = length(line)
+  i = 1
+  while (i <= n) {
+    if (block != "") {
+      j = index(substr(line, i), block)
+      if (!block_ok) flag()
+      if (j == 0) { i = n + 1; break }
+      i = i + j - 1 + length(block)
+      block = ""
+      continue
+    }
+    c = substr(line, i, 1)
+    prev = (i > 1) ? substr(line, i - 1, 1) : ""
+    if (family == "shell") {
+      top = substr(stack, length(stack), 1)
+      if (top == "'") {
+        if (c == "'") stack = substr(stack, 1, length(stack) - 1)
+        i++; continue
+      }
+      if (c == "\\") { i += 2; continue }
+      if (top == "\"" || top == "`") {
+        if (c == top) stack = substr(stack, 1, length(stack) - 1)
+        else if (top == "\"" && substr(line, i, 2) == "$(") { stack = stack "("; i++ }
+        else if (top == "\"" && c == "`") stack = stack "`"
+        i++; continue
+      }
+      if (c == "#" && (i == 1 || index(" \t;&|()", prev) > 0)) {
+        if (!is_directive(substr(line, i + 1))) flag()
+        break
+      }
+      if (c == "\"" || c == "'" || c == "`" || c == "(") { stack = stack c; i++; continue }
+      if (c == ")" && top == "(") { stack = substr(stack, 1, length(stack) - 1); i++; continue }
+      if (pending == "" && substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
+        pending = heredoc_word(substr(line, i + 2))
+        pending_strip = heredoc_strip
+        i += 2
+        continue
+      }
+      i++
+      continue
+    }
+    if (quote != "") {
+      if (length(quote) == 3) {
+        if (substr(line, i, 3) == quote) { quote = ""; i += 3; continue }
+      } else if (c == "\\" && !(family == "shell" && quote == "'")) {
+        i += 2; continue
+      } else if (c == quote) {
+        quote = ""
+      }
+      i++
+      continue
+    }
+    closer = block_opener(line, i, prev)
+    if (closer != "") {
+      rest = substr(line, i + OPEN_LEN)
+      j = index(rest, closer)
+      if (j > 0) {
+        if (!is_directive(substr(rest, 1, j - 1))) flag()
+        i = i + OPEN_LEN + j - 1 + length(closer)
+        continue
+      }
+      block = closer
+      block_ok = is_directive(rest)
+      if (!block_ok) flag()
+      break
+    }
+    if (line_marker(line, i, c, prev)) {
+      skip = (family == "js" || family == "slash" || family == "dash") ? 2 : 1
+      if (!is_directive(substr(line, i + skip))) flag()
+      break
+    }
+    if ((family == "python" || family == "slash") && (substr(line, i, 3) == "\"\"\"" || substr(line, i, 3) == "'''")) {
+      quote = substr(line, i, 3); i += 3; continue
+    }
+    if (opens_quote(c)) quote = c
+    i++
+  }
+  if (pending != "") { heredoc = pending; heredoc_strip_active = pending_strip }
+}

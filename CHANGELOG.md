@@ -6,6 +6,21 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.41.0 - 2026-12-02
+
+Agents stop leaving comments in code that a later session would read as current fact. A commit whose added lines carry any comment other than a tool directive is refused, so the reason for a change lives in the commit, pull request or issue instead.
+
+### Added
+
+- `.ai-policy/scripts/check-code-comments.sh` and `.ai-policy/scripts/code-comments.awk`: the pre-commit hook refuses a commit whose added code lines carry a comment other than a tool directive (shebang, linter or type-checker suppression, SPDX licence line), across shell, Python, JavaScript and TypeScript, C-family, SQL, markup and other languages ([#453]). Existing comments, moved files and vendored paths pass; `CODE_COMMENT_DIRECTIVES` and `CODE_COMMENT_EXCLUDE` in `.ai-policy/policy.env` add directives and excluded paths.
+
+### Changed
+
+- `ai-workflow.md`: Never Do forbids code comments other than tool directives, and says where the reason for a change goes instead.
+- `.githooks/pre-commit`: runs the comment check after the protected-branch check.
+
+[#453]: https://github.com/philippe-ths/ai-coding-workflow/issues/453
+
 ## 5.40.0 - 2026-12-02
 
 The done gate's judgement of whether the work is correct and whether it is what was asked now comes from two agents that did not write the change, reported side by side. Each Standard or Full task spends one more strongest-tier reviewer than before, the request reviewer runs the deliverable itself, and a fix after a finding reruns each reviewer it touched as a fresh agent.

@@ -86,7 +86,7 @@ mkdir -p .ai-policy/scripts .ai-policy/hooks .githooks
 
 for s in check-validation.sh run-validation.sh mark-validation-pass.sh \
   mark-validation-fail.sh tree-fingerprint.sh check-protected-branch.sh \
-  current-branch.sh; do
+  current-branch.sh check-code-comments.sh code-comments.awk; do
   cp "$SRC/scripts/$s" ".ai-policy/scripts/$s"
   chmod +x ".ai-policy/scripts/$s"
 done
