@@ -114,9 +114,12 @@ Using `core.hooksPath` instead of copying hooks into `.git/hooks/` means the hoo
 
 ### pre-commit hook
 
-The pre-commit hook runs two checks in order:
+The pre-commit hook runs three checks in order:
 1. Protected branch check: blocks the commit if on a protected branch.
-2. Validation check (if enabled): blocks the commit if validation has not passed for the current tree.
+2. Comment check: blocks the commit if an added line of staged Python, JavaScript, TypeScript, shell, Go or YAML carries a comment other than a tool directive. Generated files, migration folders, vendored and minified code are skipped.
+3. Validation check (if enabled): blocks the commit if validation has not passed for the current tree.
+
+The comment check sits at commit because every agent's code passes through it, whichever tool wrote the file and however, where a write hook would miss shell writes and Copilot. It covers the languages agents write most rather than every language, because a hand-written scanner covering about thirty did not converge across four reviews and refused generated files whose comments tools rely on. It reads added lines only, so existing comments and moved files pass, and it does not run again at push: a human who commits a comment on purpose can skip it with `--no-verify`. An agent may not, by the rule against bypassing policy checks, but no hook stops it ([#453]).
 
 The validation check at commit ships disabled (`REQUIRE_VALIDATION_BEFORE_COMMIT="false"`).
 The agent commits at the end of every small loop, so a commit is a checkpoint a failed loop can return to rather than a claim the work is done.
@@ -198,3 +201,5 @@ Commands are organised into categories:
 Earlier iterations included `Bash(bash:*)` and `Bash(python:*)` in Claude's config.
 These effectively bypass all other restrictions since any command can be run through `bash -c "..."`.
 The current approach permits specific runners (`npm run`, `npx`, `pytest`, `make`) instead, preserving the principle that each permission is intentional and auditable.
+
+[#453]: https://github.com/philippe-ths/ai-coding-workflow/issues/453

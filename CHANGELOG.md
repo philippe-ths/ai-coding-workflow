@@ -6,6 +6,24 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.41.0 - 2026-12-02
+
+Agents stop leaving comments in code that a later session would read as current fact. A commit whose added lines of Python, JavaScript, TypeScript, shell, Go or YAML carry any comment other than a tool directive is refused, so the reason for a change lives in the commit, pull request or issue instead.
+
+### Added
+
+- `.ai-policy/scripts/check-code-comments.sh` and `.ai-policy/scripts/code-comments.awk`: the pre-commit hook refuses a commit whose added lines of Python, JavaScript, TypeScript, shell, Go or YAML carry a comment other than a tool directive (shebang, linter, type-checker or bundler annotation, SPDX licence line), each in its bare form with no words after it and at most 100 characters; docstrings count as comments ([#453]). Comments on unchanged lines, moved files, lines a merge brings in from the other branch, generated files (`@generated`, `Code generated ... DO NOT EDIT.`, Django, protobuf and gRPC headers), `migrations/` and `alembic/versions/` folders, `*.min.js`, and `vendor/`, `node_modules/` and `third_party/` pass. An edited line is judged as new, its comment included. Nothing in `policy.env`, the environment, git config or attributes widens the allowed set, and a scan that fails refuses the commit. Other languages are covered by the `ai-workflow.md` rule alone; known misses are tracked in [#459].
+
+### Changed
+
+- `ai-workflow.md`: Never Do forbids code comments other than tool directives, and says where the reason for a change goes instead.
+- `.githooks/pre-commit`: runs the comment check after the protected-branch check.
+- `.claude/skills/aiw-ground-truth/SKILL.md` and its `.agents/skills/` copy: synthetic fixtures, test setup and provenance are marked by name, a sidecar, frontmatter or a manifest, never in a code comment.
+- `.claude/skills/aiw-performance-profiling/SKILL.md` and its `.agents/skills/` copy: a latency test states its tolerance as a named constant.
+
+[#453]: https://github.com/philippe-ths/ai-coding-workflow/issues/453
+[#459]: https://github.com/philippe-ths/ai-coding-workflow/issues/459
+
 ## 5.40.0 - 2026-12-02
 
 The done gate's judgement of whether the work is correct and whether it is what was asked now comes from two agents that did not write the change, reported side by side. Each Standard or Full task spends one more strongest-tier reviewer than before, the request reviewer runs the deliverable itself, and a fix after a finding reruns each reviewer it touched as a fresh agent.

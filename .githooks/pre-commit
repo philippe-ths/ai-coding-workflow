@@ -4,6 +4,7 @@ set -eu
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 
 "$ROOT_DIR/.ai-policy/scripts/check-protected-branch.sh"
+"$ROOT_DIR/.ai-policy/scripts/check-code-comments.sh"
 
 # shellcheck disable=SC1091
 . "$ROOT_DIR/.ai-policy/policy.env"

@@ -29,7 +29,7 @@ The hard case is evidence that is true. A cross-user data leak was once downgrad
 
 **Current is not the same as correct.** Behaviour an open issue reports as a defect is current behaviour and not known-good, however real the capture, whether or not the planning baseline recorded it (aiw-planning owns that query). Wherever current behaviour is the oracle, as in a refactor, a migrate, or the characterisation around a fix or feature, keep it and mark it as the bug, so preserving it is a choice the next reader can see. It is never the expected value for what the task sets out to make correct.
 
-For every fixture or expected output the work relies on, record its trust level alongside it. Mark synthetic fixtures visibly wherever they appear — in filenames, headers, or inline comments — so no future read mistakes them for higher-trust data. (Why: trust level decays silently when the marker is missing; the next reader assumes provenance from absence of warning.)
+For every fixture or expected output the work relies on, record its trust level alongside it. Mark synthetic fixtures visibly wherever they appear, in the filename or in a sidecar file, frontmatter or manifest beside them, so no future read mistakes them for higher-trust data. A code comment is not a marker: `ai-workflow.md` forbids it. (Why: trust level decays silently when the marker is missing; the next reader assumes provenance from absence of warning.)
 
 When the trust level required for the task is not available, do not silently substitute a lower level. Apply the sourcing protocol below.
 
@@ -110,7 +110,7 @@ For every ground-truth artifact, record:
 - **Modifications.** Any change since capture, and why.
 - **Staleness criteria.** What would make this artifact no longer trustworthy: upstream version change, schema migration, dependency upgrade, time elapsed.
 
-Provenance lives either inside the artifact (header comment, sidecar file, frontmatter) or in a manifest co-located with it. Do not assume provenance can be reconstructed from filenames or directory structure alone. (Why: filenames drift, directories get reorganised, and the next reader has no way to recover the source.)
+Provenance lives either inside the artifact (frontmatter, or a field in the data itself) or in a sidecar file or manifest co-located with it. Do not assume provenance can be reconstructed from filenames or directory structure alone. (Why: filenames drift, directories get reorganised, and the next reader has no way to recover the source.)
 
 Regenerate ground-truth artifacts when their staleness criteria are met. Do not regenerate them to make a failing test pass — see anti-patterns below.
 
@@ -128,7 +128,7 @@ These patterns produce green tests with no real authority. Refuse them.
 Not every input a test uses is ground truth. The distinction is what the input represents:
 
 - If the input represents something that exists in the real system — a real user, a real upstream output, a real configuration, a real event — the trust hierarchy applies. Source it from real production or upstream artifacts when available, hand-constructed examples confirmed by the user otherwise, and never the agent's invention alone.
-- If the input is a synthetic shape used to exercise a function's branches, error paths, or boundary conditions — and does not represent something the real system would actually encounter — it is test setup. It lives inline with the test, is marked as such, and does not require provenance metadata.
+- If the input is a synthetic shape used to exercise a function's branches, error paths, or boundary conditions — and does not represent something the real system would actually encounter — it is test setup. It lives inline with the test, is marked as such by its name (`synthetic_order`, not `order`), and does not require provenance metadata.
 
 When in doubt, ask: "if a real user ran the real system, could this exact input occur?" If yes, ground-truth rules apply. If no, it is test setup.
 
