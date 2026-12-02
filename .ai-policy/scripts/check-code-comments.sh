@@ -6,13 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCANNER="$SCRIPT_DIR/code-comments.awk"
 cd "$ROOT_DIR"
 
-unset CODE_COMMENT_EXCLUDE CODE_COMMENT_DIRECTIVES
-if [ -f .ai-policy/policy.env ]; then
-  # shellcheck disable=SC1091
-  . .ai-policy/policy.env
-fi
-: "${CODE_COMMENT_EXCLUDE=vendor/* */vendor/* node_modules/* */node_modules/* third_party/* */third_party/* *.min.js *.min.css}"
-: "${CODE_COMMENT_DIRECTIVES=}"
+EXCLUDE="vendor/* */vendor/* node_modules/* */node_modules/* third_party/* */third_party/* *.min.js *.min.css"
 
 family_by_name() {
   local base="${1##*/}"
@@ -27,14 +21,20 @@ family_by_name() {
     yaml|yml) echo yaml ;;
     toml) echo toml ;;
     rb|pl|pm) echo ruby ;;
+    ex|exs) echo elixir ;;
+    j2|jinja|jinja2|njk|twig) echo jinja ;;
+    erb|ejs) echo erb ;;
+    hbs|handlebars|mustache) echo hbs ;;
+    vue|svelte|astro) echo component ;;
+    mdx) echo mdx ;;
     php) echo php ;;
     scss|less) echo scss ;;
-    r|R|tf|tfvars|hcl|nix|ex|exs|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
+    r|R|tf|tfvars|hcl|nix|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
     js|jsx|mjs|cjs|ts|tsx|mts|cts) echo js ;;
     go|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|cs|java|kt|kts|swift|scala|sc|dart|groovy|gradle|proto|zig|sol|fs|fsx|jsonc|json5) echo slash ;;
     css) echo css ;;
     sql|lua|hs|elm|ada|adb|ads|purs|vhd|vhdl) echo dash ;;
-    html|htm|xml|xhtml|vue|svelte|svg|xsl|xslt) echo markup ;;
+    html|htm|xml|xhtml|svg|xsl|xslt) echo markup ;;
     clj|cljs|cljc|edn|el|lisp|lsp|scm|rkt) echo semi ;;
     ini|cfg|properties|editorconfig|gitconfig) echo ini ;;
     erl|hrl|tex|sty|cls|bib) echo percent ;;
@@ -57,7 +57,7 @@ family_by_shebang() {
 excluded() {
   local glob
   set -f
-  for glob in $CODE_COMMENT_EXCLUDE; do
+  for glob in $EXCLUDE; do
     # shellcheck disable=SC2053
     if [[ "$1" == $glob ]]; then set +f; return 0; fi
   done
@@ -107,7 +107,7 @@ while IFS="$(printf '\t')" read -r path lines; do
   family="$(family_by_name "$path")"
   [ -n "$family" ] || family="$(family_by_shebang "$path")"
   [ -n "$family" ] || continue
-  hits="$(git show ":$path" | awk -v family="$family" -v lines="$lines" -v extra="$CODE_COMMENT_DIRECTIVES" -f "$SCANNER")" || true
+  hits="$(git show ":$path" | awk -v family="$family" -v ext="${path##*.}" -v lines="$lines" -f "$SCANNER")" || true
   [ -n "$hits" ] || continue
   while IFS="$(printf '\t')" read -r number text; do
     FOUND="$FOUND  $path:$number: $text

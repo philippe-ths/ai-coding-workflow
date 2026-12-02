@@ -117,6 +117,50 @@ expect "directive longer than the cap" 1 a.go <<'EOF'
 package main
 EOF
 
+for prose in "vim: because we retry" "cspell:words because retries need backoff" "SPDX-FileCopyrightText: retries are three because upstream throttles" "codespell:ignore retries are three" "+goose because upstream throttles" "swiftlint:disable because retries" "## WHY we retry #"; do
+  expect "prose in a directive shape: $prose" 1 p.sh <<EOF
+x=1 # $prose
+EOF
+done
+expect "go directive outside a go file" 1 a.ts <<'EOF'
+//go:generate this is why we retry three times
+EOF
+expect "haskell pragma with prose" 1 a.hs <<'EOF'
+{-# WHY we retry three times #-}
+EOF
+expect "single-quoted python docstring" 1 a.py <<'EOF'
+def f():
+    "because upstream throttles"
+    return 1
+EOF
+expect "elixir moduledoc" 1 a.ex <<'EOF'
+defmodule A do
+  @moduledoc """
+  Explains it.
+  """
+end
+EOF
+expect "erb comment" 1 a.erb <<'EOF'
+<p><%# because %></p>
+EOF
+expect "jinja comment" 1 a.j2 <<'EOF'
+{# because #}
+EOF
+expect "handlebars comment" 1 a.hbs <<'EOF'
+{{! because }}
+EOF
+expect "mdx comment" 1 a.mdx <<'EOF'
+{/* because */}
+EOF
+expect "astro script comment" 1 a.astro <<'EOF'
+---
+const a = 1; // because
+---
+EOF
+expect "vue template comment" 1 a.vue <<'EOF'
+<template><!-- because --></template>
+EOF
+
 echo "Allows tool directives"
 expect "bare factory-path-ok marker" 0 a.sh <<'EOF'
 echo x # factory-path-ok
@@ -153,27 +197,48 @@ expect "SPDX licence line" 0 a.c <<'EOF'
 // SPDX-License-Identifier: MIT
 int main(void) { return 0; }
 EOF
-printf "CODE_COMMENT_DIRECTIVES='mytool: off'\n" > .ai-policy/policy.env
+printf "CODE_COMMENT_DIRECTIVES='.*'\nCODE_COMMENT_EXCLUDE='*'\n" > .ai-policy/policy.env
 git add .ai-policy/policy.env
 git commit -qm config --no-verify
-expect "directive added through CODE_COMMENT_DIRECTIVES" 0 a.sh <<'EOF'
-# mytool: off
-EOF
-expect "configured directive must match the whole comment" 1 a.sh <<'EOF'
-# mytool: off because the build is slow
-EOF
-git rm -q .ai-policy/policy.env
-git commit -qm unconfig --no-verify
-export CODE_COMMENT_DIRECTIVES='.*'
-expect "environment cannot widen the directives" 1 a.sh <<'EOF'
+export CODE_COMMENT_DIRECTIVES='.*' CODE_COMMENT_EXCLUDE='*'
+expect "neither policy.env nor the environment can widen the check" 1 a.sh <<'EOF'
 # any prose at all
 EOF
-unset CODE_COMMENT_DIRECTIVES
-expect "unknown directive without configuration" 1 a.sh <<'EOF'
+unset CODE_COMMENT_DIRECTIVES CODE_COMMENT_EXCLUDE
+git rm -q .ai-policy/policy.env
+git commit -qm unconfig --no-verify
+expect "unknown directive" 1 a.sh <<'EOF'
 # mytool: off
+EOF
+expect "haskell pragma" 0 b.hs <<'EOF'
+{-# OPTIONS_GHC -Wall -fno-warn-orphans #-}
+EOF
+expect "go directives in a go file" 0 b.go <<'EOF'
+//go:generate stringer -type=Pill
+//go:embed static
+//go:noinline
+package main
 EOF
 
 echo "Leaves non-comments alone"
+expect "python strings inside brackets" 0 a.py <<'EOF'
+msg = (
+    "part one "
+    "part two"
+)
+text = dedent(
+    """
+    # Heading
+    """
+)
+EOF
+expect "svelte block syntax" 0 a.svelte <<'EOF'
+{#if ok}<p>it's fine</p>{/if}
+EOF
+expect "elixir doc false" 0 a.ex <<'EOF'
+@doc false
+def f, do: 1
+EOF
 expect "hash inside shell strings and parameter length" 0 a.sh <<'EOF'
 echo "a # b" '# c' ${#x} $#
 url="http://x#frag"

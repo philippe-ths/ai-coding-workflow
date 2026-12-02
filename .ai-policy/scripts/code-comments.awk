@@ -7,8 +7,8 @@ function trim(s) {
 function is_directive(text) {
   text = trim(text)
   if (length(text) > MAX_DIRECTIVE) return 0
+  if (text ~ /^go:/ && ext != "go") return 0
   if (text ~ DIRECTIVE) return 1
-  if (extra != "" && text ~ ("^(" extra ")$")) return 1
   return 0
 }
 
@@ -27,7 +27,11 @@ function persists(q) {
 }
 
 function hash_like() {
-  return family == "hash" || family == "yaml" || family == "toml" || family == "ruby"
+  return family == "hash" || family == "yaml" || family == "toml" || family == "ruby" || family == "elixir"
+}
+
+function template() {
+  return family == "jinja" || family == "erb" || family == "hbs" || family == "component" || family == "mdx"
 }
 
 function slash_like() {
@@ -35,7 +39,7 @@ function slash_like() {
 }
 
 function opens_quote(c) {
-  if (family == "markup" || family == "ini" || family == "percent") return 0
+  if (family == "markup" || family == "ini" || family == "percent" || template()) return 0
   if (family == "semi") return c == "\""
   if (c == "\"" || c == "'") return 1
   if (c == "`") return family == "js" || family == "slash"
@@ -47,6 +51,7 @@ function line_marker(line, i, c, prev) {
   if (hash_like()) return c == "#" && (i == 1 || prev == " " || prev == "\t")
   if (family == "php" && c == "#" && substr(line, i + 1, 1) != "[") return 1
   if (family == "scss" && prev == "(") return 0
+  if (family == "component") return substr(line, i, 2) == "//" && (i == 1 || prev == " " || prev == "\t")
   if (slash_like()) return substr(line, i, 2) == "//" && prev != ":" && prev != "\\"
   if (family == "dash") return substr(line, i, 2) == "--" && substr(line, i, 4) != "--[["
   if (family == "semi") return c == ";"
@@ -61,7 +66,13 @@ function block_opener(line, i, prev) {
   }
   if (family == "dash" && substr(line, i, 4) == "--[[") { OPEN_LEN = 4; return "]]" }
   if (family == "dash" && substr(line, i, 2) == "{-") { OPEN_LEN = 2; return "-}" }
-  if (family == "markup" && substr(line, i, 4) == "<!--") { OPEN_LEN = 4; return "-->" }
+  if ((family == "markup" || template()) && substr(line, i, 4) == "<!--") { OPEN_LEN = 4; return "-->" }
+  if (family == "component" && substr(line, i, 2) == "/*") { OPEN_LEN = 2; return "*/" }
+  if (family == "jinja" && substr(line, i, 2) == "{#") { OPEN_LEN = 2; return "#}" }
+  if (family == "erb" && substr(line, i, 3) == "<%#") { OPEN_LEN = 3; return "%>" }
+  if (family == "hbs" && substr(line, i, 5) == "{{!--") { OPEN_LEN = 5; return "--}}" }
+  if (family == "hbs" && substr(line, i, 3) == "{{!") { OPEN_LEN = 3; return "}}" }
+  if (family == "mdx" && substr(line, i, 3) == "{/*") { OPEN_LEN = 3; return "*/}" }
   return ""
 }
 
@@ -111,7 +122,6 @@ BEGIN {
     "|nosec(" S L ")?" \
     "|-\\*-[ \t]*(en)?coding[:=][ \t]*" T "[ \t]*-\\*-" \
     "|(en)?coding[:=][ \t]*" T \
-    "|vim?:(" S "?(set" S ")?" T ")+:?" \
     "|frozen_string_literal:[ \t]*(true|false)" \
     "|rubocop:[ \t]*(disable|enable|todo)" S L \
     "|eslint-(disable|enable)(-next-line|-line)?(" S L ")?" \
@@ -123,15 +133,14 @@ BEGIN {
     "|@jsx(Runtime|ImportSource|Frag)?" S T \
     "|@flow(" S "strict(-local)?)?" \
     "|/[ \t]*<reference" S "(path|types|lib)=\"[^\"]*\"[ \t]*/>" \
-    "|go:[a-z]+(" S ".*)?" \
-    "|\\+build" S ".*" \
+    "|go:(build" S "[A-Za-z0-9_!&|() .]+|generate" S ".+|embed(" S T ")+|linkname" S T "(" S T ")?|noinline|nosplit|noescape|norace|uintptrescapes)" \
     "|nolint(:" L ")?" \
     "|NOLINT(NEXTLINE|BEGIN|END)?(\\(" L "\\))?" \
     "|NOSONAR" \
     "|clang-format" S "(off|on)" \
     "|cppcheck-suppress" S T \
     "|IWYU" S "pragma:[ \t]*" T "(" S T ")?" \
-    "|swiftlint:(disable|enable)(:next|:this|:previous)?(" S T ")+" \
+    "|swiftlint:(disable|enable)(:next|:this|:previous)?" S T \
     "|noinspection" S L \
     "|@phpstan-ignore(-next-line|-line)?(" S L ")?" \
     "|@psalm-suppress" S T \
@@ -144,18 +153,17 @@ BEGIN {
     "|yamllint" S "(disable|enable)(-line)?(" S "rule:" T ")*" \
     "|(syntax|escape)=" T \
     "|cspell:(disable|enable)(-next-line|-line)?" \
-    "|cspell:(words|ignore)(" S T ")+" \
-    "|codespell:ignore(" S T ")*" \
-    "|\\+(goose|migrate)(" S T ")+" \
+    "|codespell:ignore" \
+    "|\\+goose" S "(Up|Down|StatementBegin|StatementEnd|NO TRANSACTION|ENVSUB ON|ENVSUB OFF)" \
+    "|\\+migrate" S "(Up|Down|StatementBegin|StatementEnd)(" S "notransaction)?" \
     "|SPDX-License-Identifier:[ \t]*[A-Za-z0-9.+()-]+(" S "(AND|OR|WITH)" S "[A-Za-z0-9.+()-]+)*" \
-    "|SPDX-FileCopyrightText:" S ".*" \
     "|factory-path-ok" \
-    "|#[ \t]*[A-Z][A-Z_]*([ \t]+[^#]*)?#" \
+    "|#[ \t]*(LANGUAGE" S L "|OPTIONS_GHC(" S "-" T ")+|(INLINE|NOINLINE|INLINABLE)" S T ")[ \t]*#" \
     ")$"
   count = split(lines, list, " ")
   for (k = 1; k <= count; k++) if (list[k] != "") added[list[k] + 0] = 1
   MAX_DIRECTIVE = 100
-  quote = ""; block = ""; heredoc = ""; queue = ""; stack = ""; docstring = 0; scalar_indent = -1
+  quote = ""; block = ""; heredoc = ""; queue = ""; stack = ""; docstring = 0; scalar_indent = -1; depth = 0
 }
 
 {
@@ -175,6 +183,9 @@ BEGIN {
   }
   if (quote != "" && !persists(quote)) quote = ""
   if (docstring) flag()
+  if (family == "python" && quote == "" && depth == 0 && line ~ /^[ \t]*[rRbBuUfF]?[rRbB]?("([^"\\]|\\.)*"|'([^'\\]|\\.)*')[ \t]*;?[ \t]*$/) flag()
+  if (family == "elixir" && quote == "" && line ~ /^[ \t]*@(moduledoc|doc|typedoc)[ \t]/ && line !~ /^[ \t]*@[a-z]+[ \t]+false[ \t]*$/) { flag(); doc_attr = 1 } else doc_attr = 0
+  start_depth = depth
   pending = ""
   n = length(line)
   i = 1
@@ -263,12 +274,15 @@ BEGIN {
       if (!is_directive(substr(line, i + skip))) flag()
       break
     }
-    if ((family == "python" || family == "slash" || family == "toml") && (substr(line, i, 3) == "\"\"\"" || substr(line, i, 3) == "'''")) {
+    if ((family == "python" || family == "slash" || family == "toml" || family == "elixir") && (substr(line, i, 3) == "\"\"\"" || substr(line, i, 3) == "'''")) {
       quote = substr(line, i, 3)
-      if (family == "python" && substr(line, 1, i - 1) ~ /^[ \t]*$/) { docstring = 1; flag() }
+      if (family == "python" && start_depth == 0 && substr(line, 1, i - 1) ~ /^[ \t]*[rRbBuUfF]?[rRbB]?$/) { docstring = 1; flag() }
+      if (doc_attr) docstring = 1
       i += 3; continue
     }
     if (opens_quote(c)) quote = c
+    else if (family == "python" && index("([{", c) > 0) depth++
+    else if (family == "python" && index(")]}", c) > 0 && depth > 0) depth--
     i++
   }
   if (pending != "") { queue = pending; next_heredoc() }
