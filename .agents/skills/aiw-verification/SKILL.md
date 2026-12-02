@@ -78,7 +78,7 @@ One reviewer holding both questions lets the findings on one mask the other: a r
 
 ### What it is given, and what is withheld
 
-Give each the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope, file list, and deliverable; then the diff, the evidence part 2 cites, and, for the request reviewer, `north-star.md` and how to reach the deliverable. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
+Give each the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope, file list, and deliverable; then the diff, the evidence part 2 cites, and, for the request reviewer, aiw-validation's three questions in full, `north-star.md`, and the access and tools to reach the deliverable and run it. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
 
 Withhold the implementer's transcript, reasoning, and narrative.
 The narrative is what makes a wrong reading sound right.
@@ -90,6 +90,7 @@ Ask each to find failures, not to assess quality, and name what it is hunting.
 
 The correctness reviewer:
 
+- Code that does not do what the change claims it does.
 - Tests that would still pass if the code under them were wrong.
 - What part 1 should have named and did not: something that reads or derives from what the change moved.
 
@@ -114,7 +115,7 @@ Every finding ends in one of the four states the scoping step below requires: ch
 
 ### When it does not clear
 
-Work goes back once, and the reviewer whose finding it was runs again as a fresh sub-agent, since one that has seen the fix has heard its narrative.
+Work goes back once, and the reviewer whose finding it was runs again as a fresh sub-agent, since one that has seen the fix has heard its narrative; so does the other reviewer where the fix changed what it judged.
 A second pass that does not clear the same finding is an approach repeated without new evidence, which is the non-convergence rule in ai-workflow.md.
 Stop implementation, invoke aiw-failure-analysis, and tell the human that a refuting finding is what stopped the work.
 Do not try a third variation.
@@ -122,7 +123,7 @@ Do not try a third variation.
 ### When it runs
 
 It runs on every task at the Standard or Full ceremony tier (aiw-planning), and a Light task that moves up a tier picks it up there.
-At Light, the request reviewer's questions are yours, as aiw-validation says.
+At Light, aiw-validation's questions are yours, as that skill says.
 Instruction files that direct an agent are what the system does, so prose is not exempt by being prose.
 A change that alters no behaviour of any kind skips this the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion.
 If the sub-agents it needs are unavailable, that is the next section, not this one.

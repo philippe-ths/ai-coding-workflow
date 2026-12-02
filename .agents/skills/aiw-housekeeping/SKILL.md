@@ -69,7 +69,7 @@ The tier names the evidence. Produce it and remove the thing; fail to produce it
 
 A move updates the references rather than expecting them to be absent, and carries one hazard a delete does not. Where a reference resolves by convention rather than by path, moving the file changes what an unchanged reference points at, and nothing in the diff shows it: an import found on a search path, a fixture located by directory, a template or asset found by name. Exercise those after the move rather than reading them.
 
-Then put what you removed or moved back through aiw-verification's justification step, and where it touched the deliverable or anything the deliverable depends on, back through aiw-validation's first two questions: that it still exists, and that it still does what was asked. Question one alone passes a move that broke a convention-resolved reference, because the file is there, at the new path. (Why: this step runs after both of them, so its own changes are the one part of the tree nothing has checked, and a move can relocate the very artifact validation just confirmed.)
+Then put what you removed or moved back through aiw-verification's justification step, and where it touched the deliverable or anything the deliverable depends on, back through aiw-validation's first two questions, put to a fresh request reviewer wherever the refuting pass ran: that it still exists, and that it still does what was asked. Question one alone passes a move that broke a convention-resolved reference, because the file is there, at the new path. (Why: this step runs after both of them, so its own changes are the one part of the tree nothing has checked, and a move can relocate the very artifact validation just confirmed.)
 
 ## Outside the Footprint
 
