@@ -63,12 +63,6 @@ expect "js block comment" 1 a.js <<'EOF'
  */
 function f() {}
 EOF
-expect "sql comment" 1 a.sql <<'EOF'
-SELECT 1; -- counts rows
-EOF
-expect "html comment" 1 a.html <<'EOF'
-<p>hi</p><!-- header moved here -->
-EOF
 expect "yaml comment" 1 a.yml <<'EOF'
 key: value # set for staging
 EOF
@@ -76,10 +70,6 @@ expect "extensionless shell script by shebang" 1 hooks/pre-thing <<'EOF'
 #!/bin/sh
 # runs first
 exit 0
-EOF
-expect "rust doc comment" 1 a.rs <<'EOF'
-/// Adds two numbers.
-fn add() {}
 EOF
 
 expect "prose after a noqa directive" 1 a.py <<'EOF'
@@ -105,13 +95,6 @@ expect "multi-line python docstring" 1 a.py <<'EOF'
 Module note.
 """
 EOF
-expect "ini comment" 1 a.ini <<'EOF'
-; set for staging
-key=value
-EOF
-expect "erlang comment" 1 a.erl <<'EOF'
-f() -> ok. % fixed bug
-EOF
 expect "directive longer than the cap" 1 a.go <<'EOF'
 //go:generate stringer -type=Pill -output=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 package main
@@ -125,40 +108,10 @@ done
 expect "go directive outside a go file" 1 a.ts <<'EOF'
 //go:generate this is why we retry three times
 EOF
-expect "haskell pragma with prose" 1 a.hs <<'EOF'
-{-# WHY we retry three times #-}
-EOF
 expect "single-quoted python docstring" 1 a.py <<'EOF'
 def f():
     "because upstream throttles"
     return 1
-EOF
-expect "elixir moduledoc" 1 a.ex <<'EOF'
-defmodule A do
-  @moduledoc """
-  Explains it.
-  """
-end
-EOF
-expect "erb comment" 1 a.erb <<'EOF'
-<p><%# because %></p>
-EOF
-expect "jinja comment" 1 a.j2 <<'EOF'
-{# because #}
-EOF
-expect "handlebars comment" 1 a.hbs <<'EOF'
-{{! because }}
-EOF
-expect "mdx comment" 1 a.mdx <<'EOF'
-{/* because */}
-EOF
-expect "astro script comment" 1 a.astro <<'EOF'
----
-const a = 1; // because
----
-EOF
-expect "vue template comment" 1 a.vue <<'EOF'
-<template><!-- because --></template>
 EOF
 
 expect "prose inside a block opened by a directive" 1 a.js <<'EOF'
@@ -179,24 +132,46 @@ steps:
           echo hi
         shell: bash # explains shell choice
 EOF
-expect "terraform slash comment" 1 a.tf <<'EOF'
-resource "x" "y" {} // explains it
-EOF
-expect "ruby begin block" 1 a.rb <<'EOF'
-=begin
-explains it
-=end
-EOF
-expect "perl pod" 1 a.pl <<'EOF'
-=pod
-explains it
-=cut
-EOF
 expect "prose added inside an existing docstring" 1 a.py <<'EOF'
 def f():
     """
     second line of prose
     """
+EOF
+
+expect "out-of-scope languages are left to the rule" 0 a.sql <<'EOF'
+SELECT 1; -- counts rows
+EOF
+expect "ruby is out of scope" 0 a.rb <<'EOF'
+x = 1 # explains it
+EOF
+expect "js block comment with prose" 1 c.ts <<'EOF'
+/* explains the next line */
+const a = 1;
+EOF
+expect "prose opener followed by token lines" 1 c.js <<'EOF'
+/* legacy
+   see-JIRA-123 */
+EOF
+expect "directive block over the length cap" 1 c.js <<'EOF'
+/* eslint-disable
+ * no-console,
+ * aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ */
+EOF
+expect "shebang carrying prose" 1 s.sh <<'EOF'
+#!/usr/bin/env bash # runs on ci only
+echo hi
+EOF
+expect "go doc comment" 1 g.go <<'EOF'
+// Add returns the sum.
+func Add() {}
+EOF
+expect "yaml comment inside a list-item block scalar's sibling" 1 g.yml <<'EOF'
+script:
+  - |
+    curl http://a/
+  - echo b # explains b
 EOF
 
 echo "Allows tool directives"
@@ -216,13 +191,6 @@ expect "python noqa and type ignore" 0 a.py <<'EOF'
 import os  # noqa: F401
 x = f()  # type: ignore[attr-defined]
 EOF
-expect "eslint and ts directives" 0 a.ts <<'EOF'
-// eslint-disable-next-line no-console
-console.log(1);
-// @ts-expect-error
-const y: number = "a";
-/* eslint-disable no-alert */
-EOF
 expect "multi-line block opened by a directive" 0 a.js <<'EOF'
 /* eslint-disable
    no-console */
@@ -230,10 +198,6 @@ EOF
 expect "go build directive" 0 a.go <<'EOF'
 //go:build linux
 package main
-EOF
-expect "SPDX licence line" 0 a.c <<'EOF'
-// SPDX-License-Identifier: MIT
-int main(void) { return 0; }
 EOF
 printf "CODE_COMMENT_DIRECTIVES='.*'\nCODE_COMMENT_EXCLUDE='*'\n" > .ai-policy/policy.env
 git add .ai-policy/policy.env
@@ -248,9 +212,6 @@ git commit -qm unconfig --no-verify
 expect "unknown directive" 1 a.sh <<'EOF'
 # mytool: off
 EOF
-expect "haskell pragma" 0 b.hs <<'EOF'
-{-# OPTIONS_GHC -Wall -fno-warn-orphans #-}
-EOF
 expect "go directives in a go file" 0 b.go <<'EOF'
 //go:generate stringer -type=Pill
 //go:embed static
@@ -258,23 +219,76 @@ expect "go directives in a go file" 0 b.go <<'EOF'
 package main
 EOF
 
+expect "eslint and ts directives" 0 a.ts <<'EOF'
+// eslint-disable-next-line no-console
+console.log(1);
+// @ts-expect-error
+const y: number = "a";
+/* eslint-disable no-alert */
+EOF
+expect "SPDX licence line" 0 a.go <<'EOF'
+// SPDX-License-Identifier: MIT
+package main
+EOF
+expect "stacked python directives" 0 d.py <<'EOF'
+import foo  # type: ignore[import]  # noqa: F401
+x = 1  # noqa: E501  # pragma: no cover
+EOF
+expect "bundler annotations" 0 d.js <<'EOF'
+const m = import(/* webpackChunkName: "chunk" */ "./m");
+const v = /*#__PURE__*/ make();
+EOF
+expect "yaml schema line" 0 d.yml <<'EOF'
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+on: push
+EOF
+expect "directive block with a trailing comma" 0 d2.js <<'EOF'
+/* eslint-disable
+  no-console,
+  no-alert
+*/
+EOF
+
 echo "Leaves non-comments alone"
-expect "terraform heredoc holding a shebang" 0 a.tf <<'EOF'
-user_data = <<-EOF2
-  #!/bin/bash
-  # setup
-  EOF2
+expect "generated go file" 0 gen.pb.go <<'EOF'
+// Code generated by protoc-gen-go. DO NOT EDIT.
+// source: a.proto
+package a
 EOF
-expect "php heredoc holding css" 0 a.php <<'EOF'
-<?php
-$css = <<<CSS
-#header { color: red; }
-CSS;
+expect "file marked @generated" 0 gen.ts <<'EOF'
+// @generated by a tool
+// explains things
+export const a = 1;
 EOF
-expect "ruby lowercase squiggly heredoc" 0 a.rb <<'EOF'
-t = <<~md
-  # Heading
-md
+expect "django migration" 0 app/migrations/0001_initial.py <<'EOF'
+# Generated by Django 5.0 on 2026-01-01 10:00
+from django.db import migrations
+EOF
+expect "a generated marker below line five does not count" 1 late.ts <<'EOF'
+const a = 1;
+const b = 2;
+const c = 3;
+const d = 4;
+const e = 5;
+// @generated
+EOF
+expect "yaml bare list-item block scalar" 0 ci.yml <<'EOF'
+script:
+  - |
+    curl http://a/ #top
+    # a shell comment inside the script
+EOF
+expect "python backslash-continued string" 0 e.py <<'EOF'
+x = "a" \
+    "b"
+EOF
+expect "code after a docstring closes" 0 f.py <<'EOF'
+x = 1
+y = 2
+EOF
+expect "js glob string" 0 g.ts <<'EOF'
+const m = import.meta.glob('./components/*.vue');
+const n = "src/**/*.svelte";
 EOF
 expect "triple-quoted strings inside brackets" 0 b.py <<'EOF'
 query = (
@@ -296,13 +310,6 @@ text = dedent(
     # Heading
     """
 )
-EOF
-expect "svelte block syntax" 0 a.svelte <<'EOF'
-{#if ok}<p>it's fine</p>{/if}
-EOF
-expect "elixir doc false" 0 a.ex <<'EOF'
-@doc false
-def f, do: 1
 EOF
 expect "hash inside shell strings and parameter length" 0 a.sh <<'EOF'
 echo "a # b" '# c' ${#x} $#
@@ -389,47 +396,6 @@ value: |
   # Heading
 key: v # explains it
 EOF
-expect "toml multi-line string" 0 a.toml <<'EOF'
-text = """
-# Heading
-"""
-EOF
-expect "ruby squiggly heredoc" 0 a.rb <<'EOF'
-q = <<~SQL
-  # not a comment
-  SELECT 1
-SQL
-arr << item
-EOF
-expect "ruby comment" 1 a.rb <<'EOF'
-x = 1 # explains it
-EOF
-expect "haskell language pragma" 0 a.hs <<'EOF'
-{-# LANGUAGE OverloadedStrings #-}
-module Main where
-EOF
-expect "scss protocol-relative url" 0 a.scss <<'EOF'
-a { background: url(//cdn.x/a.png); }
-EOF
-expect "unquoted url in scss" 0 a.scss <<'EOF'
-a { background: url(http://cdn.x/a.png); }
-EOF
-expect "scss line comment" 1 a.scss <<'EOF'
-a { color: red; } // brand colour
-EOF
-expect "go raw string ending in a backslash" 1 a.go <<'EOF'
-var p = `C:\`
-var q = 1 // explains it
-EOF
-expect "php hash comment" 1 a.php <<'EOF'
-<?php
-$x = 1; # explains it
-EOF
-expect "php attribute" 0 a.php <<'EOF'
-<?php
-#[Attribute]
-class A {}
-EOF
 expect "dotfile shell comment" 1 .bashrc <<'EOF'
 # set for my laptop
 export A=1
@@ -514,6 +480,50 @@ printf 'BEGIN { this is not awk\n' > .ai-policy/scripts/code-comments.awk
 set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
 git checkout -q -- .ai-policy/scripts/code-comments.awk
 if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: a scanner error refuses the commit"; else FAIL=$((FAIL + 1)); echo "  FAIL: a scanner error refuses the commit (got $got)"; fi
+reset_index
+
+printf 'def f():\n    """Doc."""\n    return 1\n' > doc.py
+git add doc.py
+git commit -qm doc-py --no-verify
+printf 'def f():\n    """Doc."""\n    return 1\n\n\ndef g():\n    return 2\n' > doc.py
+git add doc.py
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: code added after an existing docstring"; else FAIL=$((FAIL + 1)); echo "  FAIL: code added after an existing docstring (got $got)"; fi
+reset_index
+
+printf 'x = 1\n' > ren.py
+git add ren.py
+git commit -qm ren --no-verify
+git mv ren.py moved_ren.py
+printf 'x = 1\ny = 2  # explains y\n' > moved_ren.py
+git add moved_ren.py
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: a rename carrying an added comment"; else FAIL=$((FAIL + 1)); echo "  FAIL: a rename carrying an added comment (got $got)"; fi
+reset_index
+
+printf '# legacy note\nx = 1\n' > keep.py
+git add keep.py
+git commit -qm keep --no-verify
+git mv keep.py kept.py
+set +e; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: rename detection holds with diff.renames off"; else FAIL=$((FAIL + 1)); echo "  FAIL: rename detection holds with diff.renames off (got $got)"; fi
+reset_index
+
+printf 'x = 1  # explains x\n' > attr.py
+git add attr.py
+for attr in '*.py -diff' '*.py binary' '*.py diff=conv'; do
+  printf '%s\n' "$attr" > .git/info/attributes
+  set +e; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.conv.textconv GIT_CONFIG_VALUE_0=true "$CHECK" >/dev/null 2>&1; got=$?; set -e
+  if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: attribute $attr does not switch the check off"; else FAIL=$((FAIL + 1)); echo "  FAIL: attribute $attr does not switch the check off (got $got)"; fi
+done
+rm -f .git/info/attributes
+reset_index
+
+
+printf 'x = 1  # explains x\n' > '1:x.py'
+git add '1:x.py'
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: a path that looks like a stage number"; else FAIL=$((FAIL + 1)); echo "  FAIL: a path that looks like a stage number (got $got)"; fi
 reset_index
 
 echo ""

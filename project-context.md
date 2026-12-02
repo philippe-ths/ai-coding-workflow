@@ -13,7 +13,7 @@ Version: 2.9.0
 ## Constraints
 - No work happens on `main` or `master`: git hooks and agent hooks block commits and pushes there.
 - A push needs a validation pass recorded for the current working tree, so any change to tracked or untracked, non-ignored content after a run voids the pass.
-- A commit needs no validation pass: `REQUIRE_VALIDATION_BEFORE_COMMIT` is `false`, so pre-commit refuses only a protected branch and an added code line carrying a comment that is not a tool directive.
+- A commit needs no validation pass: `REQUIRE_VALIDATION_BEFORE_COMMIT` is `false`, so pre-commit refuses only a protected branch and an added line of Python, JS/TS, shell, Go or YAML carrying a comment that is not a tool directive.
 - A push is refused from a dirty tree, and for a ref whose tip is not `HEAD`, since only `HEAD` carries the content validation read.
 - The agent cannot merge or approve a pull request; hooks block both on the shell and MCP routes.
 - Opening or editing a pull request is blocked unless the body carries a verification justification and its unverified-surface section is more than a bare "none".
