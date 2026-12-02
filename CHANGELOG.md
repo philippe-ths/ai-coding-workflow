@@ -18,7 +18,8 @@ Agents stop leaving comments in code that a later session would read as current 
 
 - `ai-workflow.md`: Never Do forbids code comments other than tool directives, and says where the reason for a change goes instead.
 - `.githooks/pre-commit`: runs the comment check after the protected-branch check.
-- `.claude/skills/aiw-ground-truth/SKILL.md` and its `.agents/skills/` copy: synthetic fixtures and provenance are marked in the filename, a sidecar, frontmatter or a manifest, never in a code comment.
+- `.claude/skills/aiw-ground-truth/SKILL.md` and its `.agents/skills/` copy: synthetic fixtures, test setup and provenance are marked by name, a sidecar, frontmatter or a manifest, never in a code comment.
+- `.claude/skills/aiw-performance-profiling/SKILL.md` and its `.agents/skills/` copy: a latency test states its tolerance as a named constant.
 
 [#453]: https://github.com/philippe-ths/ai-coding-workflow/issues/453
 [#459]: https://github.com/philippe-ths/ai-coding-workflow/issues/459

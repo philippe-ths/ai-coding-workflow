@@ -128,7 +128,7 @@ These patterns produce green tests with no real authority. Refuse them.
 Not every input a test uses is ground truth. The distinction is what the input represents:
 
 - If the input represents something that exists in the real system — a real user, a real upstream output, a real configuration, a real event — the trust hierarchy applies. Source it from real production or upstream artifacts when available, hand-constructed examples confirmed by the user otherwise, and never the agent's invention alone.
-- If the input is a synthetic shape used to exercise a function's branches, error paths, or boundary conditions — and does not represent something the real system would actually encounter — it is test setup. It lives inline with the test, is marked as such, and does not require provenance metadata.
+- If the input is a synthetic shape used to exercise a function's branches, error paths, or boundary conditions — and does not represent something the real system would actually encounter — it is test setup. It lives inline with the test, is marked as such by its name (`synthetic_order`, not `order`), and does not require provenance metadata.
 
 When in doubt, ask: "if a real user ran the real system, could this exact input occur?" If yes, ground-truth rules apply. If no, it is test setup.
 

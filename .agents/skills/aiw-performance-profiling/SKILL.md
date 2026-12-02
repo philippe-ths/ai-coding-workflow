@@ -34,7 +34,7 @@ If a trigger applies and no automated performance coverage exists for the affect
    Anchor the regression test to that number.
 
 2. Write the latency assertion against the baseline plus a stated tolerance.
-   State the tolerance inline in the test.
+   State the tolerance in the test as a named constant.
    Do not pick a round-number threshold unrelated to the baseline.
 
 3. Run the benchmark multiple times and assert on a stable statistic.
