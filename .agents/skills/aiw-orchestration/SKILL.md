@@ -63,7 +63,7 @@ Model choice sets the capability ceiling; effort sets thoroughness. They are not
 | Scout | Cheapest tier that can read code accurately | Low to medium | Locating and summarising, not deciding |
 | Builder, mechanical work | Cheap tier | Default | Fully specified edits with a stated acceptance signal |
 | Builder, substantive work | Mid tier | Default or high | Needs to read surrounding code and choose, within a settled design |
-| Reviewer | Mid tier for a piece mid-flight; strongest tier for higher-risk seams and for aiw-verification's refuting pass | High | Agreement is the failure that pass exists to prevent, so it is the last place to economise |
+| Reviewer | Mid tier for a piece mid-flight; strongest tier for higher-risk seams and for both of aiw-verification's refuting reviewers | High | Agreement is the failure that pass exists to prevent, so it is the last place to economise |
 | Step owner | What the step's judgement needs; a cheaper tier only where a sensor rejects its bad output | Set once, then read from the run log | The step runs on every use, so tier and effort compound, and the log is what shows whether either was wrong |
 
 When a routed piece comes back wrong, diagnose before re-routing: evidence not inspected, tests not run, or the task abandoned partway is a thoroughness miss, so raise effort; the right evidence read and the wrong conclusion drawn is a capability miss, so raise capability. Retrying the same tier and effort without changing one of them is an approach repeated without new evidence.

@@ -23,10 +23,10 @@ If the task produces nothing a human meets, say so in the plan. That sentence di
 
 ## The Questions
 
-At the done gate, before the work is presented:
+At the done gate, before the work is presented, the request reviewer in aiw-verification's refuting pass answers these, and you weigh its answers and write the line below. At the Light ceremony tier, where the pass does not run, you answer them; where it cannot run, that is aiw-verification's "When the Committed Method Cannot Run", and the choice is the human's.
 
 1. **Does it exist?** Go and find it. Committed code that would produce it is not it existing, and a passing test asserting it exists is not it existing.
-2. **Does it do what was asked?** Re-read the human's own words, not an agent's restatement of them: the request as aiw-github gathers it for the pull request's `## Request` section. Where the two differ, the words are the request and the restatement is a summary that lost something. Where the issue records a `## Shape`, its done line, as the human corrected it since, is what done looks like, over the original request where they differ, and their quoted reason settles what the line does not cover. This question is about the artifact: is the thing there, doing the job it was asked to do. Whether the implementation satisfies the requirement's intent belongs to aiw-verification's refuting pass, which uses a reviewer who did not write the change; at the Light ceremony tier, where that pass does not run, it is your own re-read, as aiw-verification says.
+2. **Does it do what was asked?** Re-read the human's own words, not an agent's restatement of them: the request as aiw-github gathers it for the pull request's `## Request` section. Where the two differ, the words are the request and the restatement is a summary that lost something. Where the issue records a `## Shape`, its done line, as the human corrected it since, is what done looks like, over the original request where they differ, and their quoted reason settles what the line does not cover. Ask it of the artifact and of the change: is the thing there doing the job it was asked to do, and does the work satisfy the words' intent as well as their letter.
 3. **Is it the thing the project is for?** Re-read `north-star.md` against what is about to be handed over. Task Flow step 1 already checked the request against the goal, so this catches only what drifted between the request and the result, which is its own class: a request can be granted exactly and the result still pull away from the goal.
 
 ## Meet It Where the Human Meets It
@@ -35,7 +35,7 @@ Open the artifact in the form the human will. A page gets rendered and looked at
 
 Reading the code that produces the artifact is not meeting it.
 
-Do this yourself rather than sending an agent. aiw-verification sends a clean-context agent to run the system because you are the worst judge of whether your own change is correct: you read the output through the assumptions that produced it. That loop bites on judgements. It does not bite on absence. A report that was never written is missing for its author too, and no assumption rescues it.
+Wherever the refuting pass runs, the request reviewer meets it, not you, because whether the artifact does the job is a judgement, and you read your own output through the assumptions that produced it: the summary that dropped the heading the human asked for reads as complete to the agent that wrote it.
 
 ## What It Costs
 

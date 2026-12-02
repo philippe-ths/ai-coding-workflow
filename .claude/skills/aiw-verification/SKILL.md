@@ -72,12 +72,13 @@ A reviewer asked whether work is good says yes.
 A reviewer asked to find where work fails finds things.
 Ask the second question before presenting work for the human's done decision.
 
-Drive it with a sub-agent that did not write the change.
-It is not the end-to-end runner: that one observes behaviour, this one reads what the change claims against what was asked for and tries to break the claim.
+Drive it with two sub-agents, run in parallel, neither of which wrote the change or sees the other's findings: one hunting for where the change is wrong, one for where it is not what was asked.
+Neither is the end-to-end runner: that one observes behaviour, these try to break what the change claims.
+One reviewer holding both questions lets the findings on one mask the other: a reviewer that has found three weak tests feels thorough and stops looking, and a summary that dropped the heading the human asked for goes through.
 
 ### What it is given, and what is withheld
 
-Give it the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope and file list; then the diff, and the evidence part 2 cites. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
+Give each the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope, file list, and deliverable; then the diff, the evidence part 2 cites, and, for the request reviewer, aiw-validation's three questions in full, `north-star.md`, and the access and tools to reach the deliverable and run it. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
 
 Withhold the implementer's transcript, reasoning, and narrative.
 The narrative is what makes a wrong reading sound right.
@@ -85,27 +86,36 @@ A reviewer that has read why the code was written this way will accept that it i
 
 ### What it is asked to find
 
-Ask it to find failures, not to assess quality.
-Name the three it is hunting:
+Ask each to find failures, not to assess quality, and name what it is hunting.
 
+The correctness reviewer:
+
+- Code that does not do what the change claims it does.
+- Tests that would still pass if the code under them were wrong.
+- What part 1 should have named and did not: something that reads or derives from what the change moved.
+
+The request reviewer:
+
+- A deliverable that is missing or does not do the job asked, found by meeting it the way the human will and answering aiw-validation's questions.
 - Work that satisfies the issue or the plan and not the human's words, or their words and not their intent.
 - Change beyond what the plan named: files the plan did not list, and work inside listed files that the plan did not call for.
-- Tests that would still pass if the code under them were wrong.
 
-The second is half mechanical, because the plan names files and the diff names files.
-The third has a deterministic form wherever the tooling exists: change the code and see whether a test fails.
-Prefer it, and where it does not exist ask the reviewer to name, for each test, the breakage that test would catch.
+Weak tests have a deterministic form wherever the tooling exists: the correctness reviewer changes the code, in a worktree of its own so the request reviewer never meets the broken copy, and sees whether a test fails.
+Prefer it, and where it does not exist ask the correctness reviewer to name, for each test, the breakage that test would catch.
+Unplanned change is half mechanical, because the plan names files and the diff names files.
+
+Report the two sets of findings separately, in the pull request after the justification, each under its own heading naming its reviewer, with "nothing found" where it found nothing; merged into one list, the axis a finding came from is lost, and with it which question went unanswered.
 
 ### What its findings are worth
 
 Findings are evidence weighed in the main loop, never a verdict to act on unread.
 A reviewer that must be obeyed becomes a second thing to rubber-stamp.
 A reviewer that can be dismissed in silence is not a check at all.
-Every finding ends in one of the four states the scoping step below requires: checked, tracked, waived, or deferred.
+Every finding ends in one of the four states the scoping step below requires: checked, tracked, waived, or deferred. A request reviewer's no to one of aiw-validation's questions is the exception: it stops the work as that skill says, and is never tracked or deferred.
 
 ### When it does not clear
 
-Work goes back once.
+Work goes back once, and the reviewer whose finding it was runs again as a fresh sub-agent, since one that has seen the fix has heard its narrative; so does the other reviewer where the fix changed what it judged.
 A second pass that does not clear the same finding is an approach repeated without new evidence, which is the non-convergence rule in ai-workflow.md.
 Stop implementation, invoke aiw-failure-analysis, and tell the human that a refuting finding is what stopped the work.
 Do not try a third variation.
@@ -113,10 +123,10 @@ Do not try a third variation.
 ### When it runs
 
 It runs on every task at the Standard or Full ceremony tier (aiw-planning), and a Light task that moves up a tier picks it up there.
-At Light, the intent check aiw-validation leaves to this pass is yours: before the justification, re-read the request against the change for work that satisfies its words and not its intent.
+At Light, aiw-validation's questions are yours, as that skill says.
 Instruction files that direct an agent are what the system does, so prose is not exempt by being prose.
-A change that alters no behaviour of any kind skips this the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion.
-If the sub-agent it needs is unavailable, that is the next section, not this one.
+A change that alters no behaviour of any kind skips the correctness reviewer the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion. The request reviewer still runs wherever the change has a deliverable a human meets.
+If the sub-agents it needs are unavailable, that is the next section, not this one.
 
 ## When the Committed Method Cannot Run
 
