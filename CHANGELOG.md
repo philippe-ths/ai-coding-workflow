@@ -6,6 +6,14 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.39.2 - 2026-12-02
+
+### Fixed
+
+- `.ai-policy/hooks/block-protected-branch-bash.sh`: reads the branch from the session's cwd in the hook input rather than the directory the hook runs in, so a session in a git worktree on a feature branch can commit and push it, and one in a worktree on a protected branch is blocked ([#447]).
+
+[#447]: https://github.com/philippe-ths/ai-coding-workflow/issues/447
+
 ## 5.39.1 - 2026-11-30
 
 ### Fixed
