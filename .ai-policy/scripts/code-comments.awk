@@ -122,7 +122,7 @@ function scan_python(    tq) {
     tq = substr(line, i, 3)
     if (tq == "\"\"\"" || tq == "'''") {
       quote = tq
-      if (start_depth == 0 && !continued && (substr(line, 1, i - 1) ~ /^[ \t]*[rRbBuUfF]?[rRbBuUfF]?$/ || substr(line, 1, i - 1) ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t].*:[ \t]*[rRbBuUfF]?[rRbBuUfF]?$/)) { docstring = 1; flag() }
+      if (start_depth == 0 && depth == 0 && !continued && (substr(line, 1, i - 1) ~ /^[ \t]*[rRbBuUfF]?[rRbBuUfF]?$/ || substr(line, 1, i - 1) ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t].*:[ \t]*[rRbBuUfF]?[rRbBuUfF]?$/)) { docstring = 1; flag() }
       i += 3; continue
     }
     if (c == "\"" || c == "'") quote = c
@@ -164,6 +164,14 @@ function scan_c_like(    skip) {
   }
 }
 
+function opens_value(    k, ch) {
+  for (k = i - 1; k >= 1; k--) {
+    ch = substr(line, k, 1)
+    if (ch != " " && ch != "\t") return index(":-[{,?", ch) > 0
+  }
+  return 1
+}
+
 function scan_yaml() {
   while (i <= n) {
     c = substr(line, i, 1)
@@ -178,7 +186,7 @@ function scan_yaml() {
       if (!is_directive(substr(line, i + 1))) flag()
       return
     }
-    if ((c == "\"" || c == "'") && (i == 1 || index(" \t:-[{,", prev) > 0)) quote = c
+    if ((c == "\"" || c == "'") && opens_value()) quote = c
     i++
   }
 }
@@ -213,7 +221,7 @@ BEGIN {
     "|@ts-(expect-error|ignore|nocheck|check)" \
     "|prettier-ignore" \
     "|(istanbul|c8|v8)" S "ignore(" S "(next|if|else|file|start|stop))?" \
-    "|/[ \t]*<reference" S "(path|types|lib)=\"[^\"]*\"[ \t]*/>" \
+    "|/[ \t]*<reference" S "(path|types|lib)=\"[^\" \t]*\"[ \t]*/>" \
     "|@jsx(Runtime|ImportSource|Frag)?" S T \
     "|[@#]__(PURE|NO_SIDE_EFFECTS)__" \
     "|webpack(ChunkName|Prefetch|Preload|Mode|Ignore|Exports|Include|Exclude)" ":[ \t]*(" T "|\"[A-Za-z0-9_./\\[\\]-]*\")" \
@@ -240,8 +248,9 @@ BEGIN {
 
 {
   line = $0
+  sub(/\r$/, "", line)
   flagged = 0
-  if (NR == 1 && line ~ /^#![^#]*$/) next
+  if (NR == 1 && family != "yaml" && family != "go" && line ~ /^#![ \t]*\/[^#]*$/) next
   if (heredoc != "") {
     t = line
     if (heredoc_mode == "tab") sub(/^\t+/, "", t)
