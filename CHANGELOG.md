@@ -8,12 +8,12 @@ Every `### Removed` bullet must lead with the removed path as a backticked token
 
 ## 5.40.0 - 2026-12-02
 
-The done gate's judgement of whether the work is correct and whether it is what was asked now comes from two agents that did not write the change, reported side by side. Each Standard or Full task spends one more strongest-tier reviewer than before, and the request reviewer runs the deliverable itself.
+The done gate's judgement of whether the work is correct and whether it is what was asked now comes from two agents that did not write the change, reported side by side. Each Standard or Full task spends one more strongest-tier reviewer than before, the request reviewer runs the deliverable itself, and a fix after a finding reruns each reviewer it touched as a fresh agent.
 
 ### Changed
 
-- `.claude/skills/aiw-verification/SKILL.md` and its `.agents/skills/` copy: the refuting pass runs as two fresh-context reviewers in parallel, one for whether the change is correct and one for whether it is what was asked, with their findings reported separately in the pull request ([#451]).
-- `.claude/skills/aiw-validation/SKILL.md` and its `.agents/skills/` copy: the request reviewer, not the agent that wrote the change, meets the deliverable and answers validation's questions; the author answers them only at the Light tier.
+- `.claude/skills/aiw-verification/SKILL.md` and its `.agents/skills/` copy: the refuting pass runs as two fresh-context reviewers in parallel, one for whether the change is correct and one for whether it is what was asked, with their findings reported separately in the pull request ([#451]). The correctness reviewer also hunts code that does not do what it claims and consumers part 1 missed, and runs any mutation check in its own worktree; a change that alters no behaviour skips only the correctness reviewer.
+- `.claude/skills/aiw-validation/SKILL.md` and its `.agents/skills/` copy: the request reviewer, not the agent that wrote the change, meets the deliverable and answers validation's questions; the author answers them only at the Light tier, and a no from the reviewer stops the work rather than being tracked.
 - `.claude/skills/aiw-github/SKILL.md` and its `.agents/skills/` copy: the pull request body carries each refuting reviewer's findings under its own heading.
 - `.claude/skills/aiw-housekeeping/SKILL.md` and its `.agents/skills/` copy: a move or delete that touched the deliverable is re-met by a fresh request reviewer wherever the refuting pass ran.
 - `.claude/skills/aiw-orchestration/SKILL.md` and its `.agents/skills/` copy: both refuting reviewers get the strongest tier.

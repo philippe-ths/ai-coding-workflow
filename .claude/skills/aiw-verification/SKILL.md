@@ -100,7 +100,7 @@ The request reviewer:
 - Work that satisfies the issue or the plan and not the human's words, or their words and not their intent.
 - Change beyond what the plan named: files the plan did not list, and work inside listed files that the plan did not call for.
 
-Weak tests have a deterministic form wherever the tooling exists: change the code and see whether a test fails.
+Weak tests have a deterministic form wherever the tooling exists: the correctness reviewer changes the code, in a worktree of its own so the request reviewer never meets the broken copy, and sees whether a test fails.
 Prefer it, and where it does not exist ask the correctness reviewer to name, for each test, the breakage that test would catch.
 Unplanned change is half mechanical, because the plan names files and the diff names files.
 
@@ -111,7 +111,7 @@ Report the two sets of findings separately, in the pull request after the justif
 Findings are evidence weighed in the main loop, never a verdict to act on unread.
 A reviewer that must be obeyed becomes a second thing to rubber-stamp.
 A reviewer that can be dismissed in silence is not a check at all.
-Every finding ends in one of the four states the scoping step below requires: checked, tracked, waived, or deferred.
+Every finding ends in one of the four states the scoping step below requires: checked, tracked, waived, or deferred. A request reviewer's no to one of aiw-validation's questions is the exception: it stops the work as that skill says, and is never tracked or deferred.
 
 ### When it does not clear
 
@@ -125,7 +125,7 @@ Do not try a third variation.
 It runs on every task at the Standard or Full ceremony tier (aiw-planning), and a Light task that moves up a tier picks it up there.
 At Light, aiw-validation's questions are yours, as that skill says.
 Instruction files that direct an agent are what the system does, so prose is not exempt by being prose.
-A change that alters no behaviour of any kind skips this the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion.
+A change that alters no behaviour of any kind skips the correctness reviewer the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion. The request reviewer still runs wherever the change has a deliverable a human meets.
 If the sub-agents it needs are unavailable, that is the next section, not this one.
 
 ## When the Committed Method Cannot Run
