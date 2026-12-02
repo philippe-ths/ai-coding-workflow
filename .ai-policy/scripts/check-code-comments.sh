@@ -22,11 +22,16 @@ family_by_name() {
     *) echo ""; return ;;
   esac
   case "${base##*.}" in
-    sh|bash|zsh|ksh|bats) echo shell ;;
+    sh|bash|zsh|ksh|bats|bashrc|bash_profile|bash_aliases|zshrc|zprofile|zshenv|profile|envrc) echo shell ;;
     py|pyi|pyw) echo python ;;
-    rb|pl|pm|r|R|yaml|yml|toml|tf|tfvars|hcl|nix|ex|exs|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
+    yaml|yml) echo yaml ;;
+    toml) echo toml ;;
+    rb|pl|pm) echo ruby ;;
+    php) echo php ;;
+    scss|less) echo scss ;;
+    r|R|tf|tfvars|hcl|nix|ex|exs|jl|cmake|ps1|psm1|cr|nim|coffee|gd|awk|tcl|fish) echo hash ;;
     js|jsx|mjs|cjs|ts|tsx|mts|cts) echo js ;;
-    go|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|cs|java|kt|kts|swift|scala|sc|dart|groovy|gradle|proto|zig|sol|fs|fsx|php|scss|less|jsonc|json5) echo slash ;;
+    go|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|cs|java|kt|kts|swift|scala|sc|dart|groovy|gradle|proto|zig|sol|fs|fsx|jsonc|json5) echo slash ;;
     css) echo css ;;
     sql|lua|hs|elm|ada|adb|ads|purs|vhd|vhdl) echo dash ;;
     html|htm|xml|xhtml|vue|svelte|svg|xsl|xslt) echo markup ;;
@@ -60,7 +65,8 @@ excluded() {
   return 1
 }
 
-ADDED="$(git -c core.quotePath=false diff --cached -M -U0 --no-color --no-ext-diff --diff-filter=ACMR | awk '
+added_lines() {
+  git -c core.quotePath=false diff --cached -M -U0 --no-color --no-ext-diff --diff-filter=ACMR "$@" | awk '
   /^\+\+\+ / {
     if (path != "") print path "\t" lines
     path = substr($0, 5); sub(/\t$/, "", path); lines = ""
@@ -75,7 +81,21 @@ ADDED="$(git -c core.quotePath=false diff --cached -M -U0 --no-color --no-ext-di
     for (k = 0; k < cnt; k++) lines = lines " " (start + k)
   }
   END { if (path != "") print path "\t" lines }
-')"
+'
+}
+
+ADDED="$(added_lines)"
+if MERGED="$(git rev-parse -q --verify MERGE_HEAD)"; then
+  ADDED="$( { printf '%s\n' "$ADDED" | sed 's/^/H\t/'; added_lines "$MERGED" | sed 's/^/M\t/'; } | awk -F '\t' '
+    $1 == "H" { head[$2] = $3; next }
+    $1 == "M" && ($2 in head) {
+      n = split($3, m, " "); delete keep
+      for (k = 1; k <= n; k++) keep[m[k]] = 1
+      n = split(head[$2], h, " "); out = ""
+      for (k = 1; k <= n; k++) if (h[k] in keep) out = out " " h[k]
+      if (out != "") print $2 "\t" out
+    }')"
+fi
 
 [ -n "$ADDED" ] || exit 0
 

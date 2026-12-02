@@ -214,6 +214,97 @@ expect "vendored path is excluded" 0 vendor/lib.js <<'EOF'
 // upstream comment
 EOF
 
+expect "hash inside single quotes" 0 a.sh <<'EOF'
+x='a #b'
+EOF
+expect "escaped hash in shell" 0 a.sh <<'EOF'
+echo \# literal
+EOF
+expect "ansi-c string with an escaped quote" 1 a.sh <<'EOF'
+x=$'it\'s'
+echo y # prose after it
+EOF
+expect "arithmetic shift is not a heredoc" 1 a.sh <<'EOF'
+y=$((1<<n))
+# prose after it
+n
+EOF
+expect "two heredocs on one line" 0 a.sh <<'EOF'
+cat <<A; cat <<B
+a
+A
+# Heading
+B
+EOF
+expect "heredoc with a tab-indented terminator" 1 a.sh <<'EOF'
+cat <<-DOC
+	text
+	DOC
+# prose after it
+EOF
+expect "yaml hash without a space before it" 0 a.yml <<'EOF'
+d: a#b
+EOF
+expect "yaml block scalar holding markdown" 0 a.yml <<'EOF'
+body:
+  - type: textarea
+    attributes:
+      value: |
+        ## Summary
+        # Steps
+  - type: input
+EOF
+expect "yaml comment after a block scalar ends" 1 a.yml <<'EOF'
+value: |
+  # Heading
+key: v # explains it
+EOF
+expect "toml multi-line string" 0 a.toml <<'EOF'
+text = """
+# Heading
+"""
+EOF
+expect "ruby squiggly heredoc" 0 a.rb <<'EOF'
+q = <<~SQL
+  # not a comment
+  SELECT 1
+SQL
+arr << item
+EOF
+expect "ruby comment" 1 a.rb <<'EOF'
+x = 1 # explains it
+EOF
+expect "haskell language pragma" 0 a.hs <<'EOF'
+{-# LANGUAGE OverloadedStrings #-}
+module Main where
+EOF
+expect "scss protocol-relative url" 0 a.scss <<'EOF'
+a { background: url(//cdn.x/a.png); }
+EOF
+expect "unquoted url in scss" 0 a.scss <<'EOF'
+a { background: url(http://cdn.x/a.png); }
+EOF
+expect "scss line comment" 1 a.scss <<'EOF'
+a { color: red; } // brand colour
+EOF
+expect "go raw string ending in a backslash" 1 a.go <<'EOF'
+var p = `C:\`
+var q = 1 // explains it
+EOF
+expect "php hash comment" 1 a.php <<'EOF'
+<?php
+$x = 1; # explains it
+EOF
+expect "php attribute" 0 a.php <<'EOF'
+<?php
+#[Attribute]
+class A {}
+EOF
+expect "dotfile shell comment" 1 .bashrc <<'EOF'
+# set for my laptop
+export A=1
+EOF
+
 echo "Judges only added lines"
 mkdir -p old
 printf '#!/bin/sh\n# legacy comment\necho a\n' > old/run.sh
@@ -228,6 +319,34 @@ git mv old/run.sh old/moved.sh
 set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
 if [ "$got" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: renamed file keeps its existing comment"; else FAIL=$((FAIL + 1)); echo "  FAIL: renamed file keeps its existing comment (got $got)"; fi
 reset_index
+printf '/**\n * Existing doc.\n */\nfunction f() {}\n' > doc.js
+git add doc.js
+git commit -qm doc --no-verify
+printf '/**\n * Existing doc.\n * new prose line\n */\nfunction f() {}\n' > doc.js
+git add doc.js
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: line added inside an existing block comment"; else FAIL=$((FAIL + 1)); echo "  FAIL: line added inside an existing block comment (got $got)"; fi
+reset_index
+
+git checkout -q -b other
+printf 'z=1 # from the other branch\n' > theirs.sh
+printf 'one\n' > both.txt
+git add theirs.sh both.txt
+git commit -qm theirs --no-verify
+git checkout -q feature/work
+printf 'two\n' > both.txt
+git add both.txt
+git commit -qm ours --no-verify
+git merge -q other >/dev/null 2>&1 || true
+printf 'resolved\n' > both.txt
+git add both.txt theirs.sh
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 0 ]; then PASS=$((PASS + 1)); echo "  PASS: merge keeps the other branch's committed comments"; else FAIL=$((FAIL + 1)); echo "  FAIL: merge keeps the other branch's committed comments (got $got)"; fi
+printf 'w=2 # added while resolving\n' >> theirs.sh
+git add theirs.sh
+set +e; "$CHECK" >/dev/null 2>&1; got=$?; set -e
+if [ "$got" -eq 1 ]; then PASS=$((PASS + 1)); echo "  PASS: merge still refuses a comment added while resolving"; else FAIL=$((FAIL + 1)); echo "  FAIL: merge still refuses a comment added while resolving (got $got)"; fi
+git merge --abort
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

@@ -26,6 +26,14 @@ function persists(q) {
   return 0
 }
 
+function hash_like() {
+  return family == "hash" || family == "yaml" || family == "toml" || family == "ruby"
+}
+
+function slash_like() {
+  return family == "js" || family == "slash" || family == "php" || family == "scss"
+}
+
 function opens_quote(c) {
   if (family == "markup" || family == "ini" || family == "percent") return 0
   if (family == "semi") return c == "\""
@@ -36,8 +44,10 @@ function opens_quote(c) {
 
 function line_marker(line, i, c, prev) {
   if (family == "python") return c == "#"
-  if (family == "hash") return c == "#" && (i == 1 || prev == " " || prev == "\t")
-  if (family == "js" || family == "slash") return substr(line, i, 2) == "//" && prev != ":" && prev != "\\"
+  if (hash_like()) return c == "#" && (i == 1 || prev == " " || prev == "\t")
+  if (family == "php" && c == "#" && substr(line, i + 1, 1) != "[") return 1
+  if (family == "scss" && prev == "(") return 0
+  if (slash_like()) return substr(line, i, 2) == "//" && prev != ":" && prev != "\\"
   if (family == "dash") return substr(line, i, 2) == "--" && substr(line, i, 4) != "--[["
   if (family == "semi") return c == ";"
   if (family == "ini") return (c == "#" || c == ";") && substr(line, 1, i - 1) ~ /^[ \t]*$/
@@ -46,7 +56,7 @@ function line_marker(line, i, c, prev) {
 }
 
 function block_opener(line, i, prev) {
-  if ((family == "js" || family == "slash" || family == "css" || family == "dash") && substr(line, i, 2) == "/*" && prev != "\\") {
+  if ((slash_like() || family == "css" || family == "dash") && substr(line, i, 2) == "/*" && prev != "\\") {
     OPEN_LEN = 2; return "*/"
   }
   if (family == "dash" && substr(line, i, 4) == "--[[") { OPEN_LEN = 4; return "]]" }
@@ -55,13 +65,33 @@ function block_opener(line, i, prev) {
   return ""
 }
 
-function heredoc_word(rest,    w) {
-  heredoc_strip = 0
-  if (substr(rest, 1, 1) == "-") { heredoc_strip = 1; rest = substr(rest, 2) }
+function heredoc_word(rest,    mode) {
+  mode = "none"
+  if (family == "ruby") {
+    if (substr(rest, 1, 1) == "~" || substr(rest, 1, 1) == "-") { mode = "ws"; rest = substr(rest, 2) }
+    sub(/^["'`]/, "", rest)
+    if (match(rest, /^[A-Z_][A-Z0-9_]*/)) return substr(rest, 1, RLENGTH) ":" mode
+    return ""
+  }
+  if (substr(rest, 1, 1) == "-") { mode = "tab"; rest = substr(rest, 2) }
   sub(/^[ \t]+/, "", rest)
   sub(/^["'\\]/, "", rest)
-  if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) return substr(rest, 1, RLENGTH)
+  if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) return substr(rest, 1, RLENGTH) ":" mode
   return ""
+}
+
+function next_heredoc(    sp) {
+  heredoc = ""
+  if (queue == "") return
+  sp = index(queue, " ")
+  if (sp == 0) { heredoc = queue; queue = "" } else { heredoc = substr(queue, 1, sp - 1); queue = substr(queue, sp + 1) }
+  heredoc_mode = substr(heredoc, index(heredoc, ":") + 1)
+  heredoc = substr(heredoc, 1, index(heredoc, ":") - 1)
+}
+
+function indent_of(text) {
+  match(text, /^ */)
+  return RLENGTH
 }
 
 BEGIN {
@@ -120,11 +150,12 @@ BEGIN {
     "|SPDX-License-Identifier:[ \t]*[A-Za-z0-9.+()-]+(" S "(AND|OR|WITH)" S "[A-Za-z0-9.+()-]+)*" \
     "|SPDX-FileCopyrightText:" S ".*" \
     "|factory-path-ok" \
+    "|#[ \t]*[A-Z][A-Z_]*([ \t]+[^#]*)?#" \
     ")$"
   count = split(lines, list, " ")
   for (k = 1; k <= count; k++) if (list[k] != "") added[list[k] + 0] = 1
   MAX_DIRECTIVE = 100
-  quote = ""; block = ""; heredoc = ""; stack = ""; docstring = 0
+  quote = ""; block = ""; heredoc = ""; queue = ""; stack = ""; docstring = 0; scalar_indent = -1
 }
 
 {
@@ -133,9 +164,14 @@ BEGIN {
   if (NR == 1 && line ~ /^#!/) next
   if (heredoc != "") {
     t = line
-    if (heredoc_strip_active) sub(/^\t+/, "", t)
-    if (t == heredoc) heredoc = ""
+    if (heredoc_mode == "tab") sub(/^\t+/, "", t)
+    if (heredoc_mode == "ws") sub(/^[ \t]+/, "", t)
+    if (t == heredoc) next_heredoc()
     next
+  }
+  if (scalar_indent >= 0) {
+    if (line ~ /^[ \t]*$/ || indent_of(line) > scalar_indent) next
+    scalar_indent = -1
   }
   if (quote != "" && !persists(quote)) quote = ""
   if (docstring) flag()
@@ -159,6 +195,15 @@ BEGIN {
         if (c == "'") stack = substr(stack, 1, length(stack) - 1)
         i++; continue
       }
+      if (top == "E") {
+        if (c == "\\") { i += 2; continue }
+        if (c == "'") stack = substr(stack, 1, length(stack) - 1)
+        i++; continue
+      }
+      if (top == "A") {
+        if (substr(line, i, 2) == "))") { stack = substr(stack, 1, length(stack) - 1); i += 2; continue }
+        i++; continue
+      }
       if (c == "\\") { i += 2; continue }
       if (top == "\"" || top == "`") {
         if (c == top) stack = substr(stack, 1, length(stack) - 1)
@@ -170,11 +215,13 @@ BEGIN {
         if (!is_directive(substr(line, i + 1))) flag()
         break
       }
+      if (substr(line, i, 2) == "$'") { stack = stack "E"; i += 2; continue }
+      if (substr(line, i, 2) == "((") { stack = stack "A"; i += 2; continue }
       if (c == "\"" || c == "'" || c == "`" || c == "(") { stack = stack c; i++; continue }
       if (c == ")" && top == "(") { stack = substr(stack, 1, length(stack) - 1); i++; continue }
-      if (pending == "" && substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
-        pending = heredoc_word(substr(line, i + 2))
-        pending_strip = heredoc_strip
+      if (substr(line, i, 2) == "<<" && substr(line, i, 3) != "<<<") {
+        w = heredoc_word(substr(line, i + 2))
+        if (w != "") pending = (pending == "") ? w : pending " " w
         i += 2
         continue
       }
@@ -184,7 +231,7 @@ BEGIN {
     if (quote != "") {
       if (length(quote) == 3) {
         if (substr(line, i, 3) == quote) { quote = ""; docstring = 0; i += 3; continue }
-      } else if (c == "\\" && !(family == "shell" && quote == "'")) {
+      } else if (c == "\\" && !(family == "slash" && quote == "`")) {
         i += 2; continue
       } else if (c == quote) {
         quote = ""
@@ -206,12 +253,17 @@ BEGIN {
       if (!block_ok) flag()
       break
     }
+    if (family == "ruby" && substr(line, i, 2) == "<<") {
+      w = heredoc_word(substr(line, i + 2))
+      if (w != "") { pending = (pending == "") ? w : pending " " w; i += 2; continue }
+    }
     if (line_marker(line, i, c, prev)) {
-      skip = (family == "js" || family == "slash" || family == "dash") ? 2 : 1
+      two = substr(line, i, 2)
+      skip = (two == "//" || two == "--") ? 2 : 1
       if (!is_directive(substr(line, i + skip))) flag()
       break
     }
-    if ((family == "python" || family == "slash") && (substr(line, i, 3) == "\"\"\"" || substr(line, i, 3) == "'''")) {
+    if ((family == "python" || family == "slash" || family == "toml") && (substr(line, i, 3) == "\"\"\"" || substr(line, i, 3) == "'''")) {
       quote = substr(line, i, 3)
       if (family == "python" && substr(line, 1, i - 1) ~ /^[ \t]*$/) { docstring = 1; flag() }
       i += 3; continue
@@ -219,5 +271,6 @@ BEGIN {
     if (opens_quote(c)) quote = c
     i++
   }
-  if (pending != "") { heredoc = pending; heredoc_strip_active = pending_strip }
+  if (pending != "") { queue = pending; next_heredoc() }
+  if (family == "yaml" && line ~ /(:|^[ \t]*-)[ \t]+[|>][-+0-9]*[ \t]*(#.*)?$/) scalar_indent = indent_of(line)
 }
