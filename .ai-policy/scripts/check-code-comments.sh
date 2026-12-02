@@ -134,9 +134,10 @@ printf '%s' "$FOUND" | head -n 20
 cat <<'MSG'
 Only tool directives may be comments: a shebang, a linter or type-checker
 suppression, an SPDX licence line, each in its bare form with no words after it.
-Docstrings count as comments. A comment beside the code reads as current fact to
-the next session even after the code has moved on. Remove each one: say what the
-code means through its names and structure, and put the reason for a change in
-the commit message, pull request or issue, which are dated.
+Docstrings count as comments, and so does an old comment on a line you edited.
+A comment beside the code reads as current fact to the next session even after
+the code has moved on. Remove each one: say what the code means through its names
+and structure, and put the reason for a change in the commit message, pull
+request or issue, which are dated.
 MSG
 exit 1
