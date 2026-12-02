@@ -288,6 +288,61 @@ assert_allowed "aiw-planning on a task branch" "$rc"
 
 rm -rf "$PLAN_REPO"
 
+# ── Worktree sessions ──
+# Claude Code runs a hook in the project root, but the session's command runs
+# in its own cwd, which in a git worktree is on a different branch. The hook
+# must judge the branch the command will run on, read from the input's cwd.
+
+echo ""
+echo "Worktree sessions:"
+
+# Test 10 left a fake current-branch.sh in place; these cases need the real one.
+cp "$TMPDIR_TEST/current-branch-backup.sh" "$REAL_SCRIPT"
+
+WT_BASE="$(mktemp -d)"
+WT_MAIN="$WT_BASE/main-checkout"
+WT_FEATURE="$WT_BASE/feature-worktree"
+git init -q -b main "$WT_MAIN"
+git -C "$WT_MAIN" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init
+git -C "$WT_MAIN" worktree add -q -b feat/1-thing "$WT_FEATURE"
+# Claude Code calls the hook from the main checkout, so the policy layer lives there.
+cp -R "$ROOT_DIR/.ai-policy" "$WT_MAIN/.ai-policy"
+WT_HOOK="$WT_MAIN/.ai-policy/hooks/block-protected-branch-bash.sh"
+
+# The hook runs in the main checkout; the session is in the worktree.
+wt_rc() {
+  rc=0
+  printf '{"tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" \
+    | (cd "$WT_MAIN" && "$WT_HOOK") >/dev/null 2>&1 || rc=$?
+}
+
+# No cwd in the input: the hook's own directory decides, as before.
+rc=0
+printf '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
+  | (cd "$WT_MAIN" && "$WT_HOOK") >/dev/null 2>&1 || rc=$?
+assert_blocked "push without a cwd in the input, hook run on main" "$rc"
+
+wt_rc "$WT_FEATURE" "git push -u origin feat/1-thing"
+assert_allowed "push of the worktree's feature branch, hook run in a checkout on main" "$rc"
+
+wt_rc "$WT_FEATURE" "git commit -m test"
+assert_allowed "commit in the worktree on a feature branch, hook run in a checkout on main" "$rc"
+
+wt_rc "$WT_FEATURE" "git push origin HEAD:main"
+assert_blocked "push to main by refspec from a worktree" "$rc"
+
+# Reverse the layout: the worktree is on main, the hook runs on a feature branch.
+git -C "$WT_MAIN" checkout -q -b feat/2-other
+git -C "$WT_FEATURE" checkout -q main
+
+wt_rc "$WT_FEATURE" "git push"
+assert_blocked "push from a worktree on main, hook run in a checkout on a feature branch" "$rc"
+
+wt_rc "$WT_FEATURE" "git commit -m test"
+assert_blocked "commit in a worktree on main, hook run in a checkout on a feature branch" "$rc"
+
+rm -rf "$WT_BASE"
+
 # ── Summary ──
 
 echo ""

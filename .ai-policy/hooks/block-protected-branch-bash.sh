@@ -3,7 +3,7 @@ set -eu
 
 # PreToolUse hook for Claude Code.
 # Blocks Bash git commands (commit, push) when on a protected branch.
-# Reads tool_input from JSON on stdin.
+# Reads tool_input and cwd from JSON on stdin.
 # Exit 2 = block, exit 0 = allow.
 
 ROOT_DIR="$(git rev-parse --show-toplevel)"
@@ -12,6 +12,14 @@ ROOT_DIR="$(git rev-parse --show-toplevel)"
 
 INPUT="$(cat)"
 COMMAND="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')"
+
+# The command runs in the session's cwd, which can be a git worktree on another
+# branch than the checkout the hook was started in. Every branch and tag read
+# below is about the repository the command will touch, so it runs there.
+SESSION_CWD="$(printf '%s' "$INPUT" | jq -r '.cwd // empty')"
+if [ -n "$SESSION_CWD" ] && [ -d "$SESSION_CWD" ]; then
+  cd "$SESSION_CWD"
+fi
 
 # Only check git commit and git push commands.
 case "$COMMAND" in
