@@ -119,7 +119,7 @@ The pre-commit hook runs three checks in order:
 2. Comment check: blocks the commit if an added line of staged code carries a comment other than a tool directive.
 3. Validation check (if enabled): blocks the commit if validation has not passed for the current tree.
 
-The comment check sits at commit because every agent's code passes through it, whichever tool wrote the file and however, where a write hook would miss shell writes and Copilot. It reads added lines only, so existing comments and moved files pass, and it does not run again at push: a human who commits a comment on purpose can skip it with `--no-verify`, and an agent may not ([#453]).
+The comment check sits at commit because every agent's code passes through it, whichever tool wrote the file and however, where a write hook would miss shell writes and Copilot. It reads added lines only, so existing comments and moved files pass, and it does not run again at push: a human who commits a comment on purpose can skip it with `--no-verify`. An agent may not, by the rule against bypassing policy checks, but no hook stops it ([#453]).
 
 The validation check at commit ships disabled (`REQUIRE_VALIDATION_BEFORE_COMMIT="false"`).
 The agent commits at the end of every small loop, so a commit is a checkpoint a failed loop can return to rather than a claim the work is done.

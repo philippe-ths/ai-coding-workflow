@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCANNER="$SCRIPT_DIR/code-comments.awk"
 cd "$ROOT_DIR"
 
+unset CODE_COMMENT_EXCLUDE CODE_COMMENT_DIRECTIVES
 if [ -f .ai-policy/policy.env ]; then
   # shellcheck disable=SC1091
   . .ai-policy/policy.env
@@ -30,6 +31,8 @@ family_by_name() {
     sql|lua|hs|elm|ada|adb|ads|purs|vhd|vhdl) echo dash ;;
     html|htm|xml|xhtml|vue|svelte|svg|xsl|xslt) echo markup ;;
     clj|cljs|cljc|edn|el|lisp|lsp|scm|rkt) echo semi ;;
+    ini|cfg|properties|editorconfig|gitconfig) echo ini ;;
+    erl|hrl|tex|sty|cls|bib) echo percent ;;
     *) echo "" ;;
   esac
 }
@@ -103,10 +106,11 @@ echo "Commit refused: $COUNT comment line(s) in staged code that are not tool di
 printf '%s' "$FOUND" | head -n 20
 [ "$COUNT" -le 20 ] || echo "  ...and $((COUNT - 20)) more."
 cat <<'MSG'
-Only tool directives may be comments: a shebang, a linter or type-checker suppression,
-an SPDX licence line. A comment beside the code reads as current fact to the next
-session even after the code has moved on. Remove each one: say what the code means
-through its names and structure, and put the reason for a change in the commit
-message, pull request or issue, which are dated.
+Only tool directives may be comments: a shebang, a linter or type-checker
+suppression, an SPDX licence line, each in its bare form with no words after it.
+Docstrings count as comments. A comment beside the code reads as current fact to
+the next session even after the code has moved on. Remove each one: say what the
+code means through its names and structure, and put the reason for a change in
+the commit message, pull request or issue, which are dated.
 MSG
 exit 1

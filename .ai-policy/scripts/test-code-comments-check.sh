@@ -82,7 +82,49 @@ expect "rust doc comment" 1 a.rs <<'EOF'
 fn add() {}
 EOF
 
+expect "prose after a noqa directive" 1 a.py <<'EOF'
+x = 1  # noqa: kept because the billing API returns floats
+EOF
+expect "prose after ts-ignore" 1 a.ts <<'EOF'
+// @ts-ignore the upstream types are wrong
+const z = 1;
+EOF
+expect "eslint directive with a reason" 1 a.js <<'EOF'
+// eslint-disable-next-line no-loop -- kept because sort was slow
+EOF
+expect "prose after factory-path-ok" 1 a.sh <<'EOF'
+echo x # factory-path-ok: retries disabled upstream
+EOF
+expect "python docstring" 1 a.py <<'EOF'
+def f():
+    """Explains why this is wrong for leap years."""
+    return 1
+EOF
+expect "multi-line python docstring" 1 a.py <<'EOF'
+"""
+Module note.
+"""
+EOF
+expect "ini comment" 1 a.ini <<'EOF'
+; set for staging
+key=value
+EOF
+expect "erlang comment" 1 a.erl <<'EOF'
+f() -> ok. % fixed bug
+EOF
+expect "directive longer than the cap" 1 a.go <<'EOF'
+//go:generate stringer -type=Pill -output=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+package main
+EOF
+
 echo "Allows tool directives"
+expect "bare factory-path-ok marker" 0 a.sh <<'EOF'
+echo x # factory-path-ok
+EOF
+expect "directives with rule lists" 0 a.py <<'EOF'
+import os  # noqa: F401, E501
+y = g()  # pylint: disable=invalid-name,too-many-args
+EOF
 expect "shebang and shellcheck directive" 0 a.sh <<'EOF'
 #!/usr/bin/env bash
 # shellcheck disable=SC2086
@@ -111,9 +153,20 @@ expect "SPDX licence line" 0 a.c <<'EOF'
 // SPDX-License-Identifier: MIT
 int main(void) { return 0; }
 EOF
-export CODE_COMMENT_DIRECTIVES='^mytool:'
+printf "CODE_COMMENT_DIRECTIVES='mytool: off'\n" > .ai-policy/policy.env
+git add .ai-policy/policy.env
+git commit -qm config --no-verify
 expect "directive added through CODE_COMMENT_DIRECTIVES" 0 a.sh <<'EOF'
 # mytool: off
+EOF
+expect "configured directive must match the whole comment" 1 a.sh <<'EOF'
+# mytool: off because the build is slow
+EOF
+git rm -q .ai-policy/policy.env
+git commit -qm unconfig --no-verify
+export CODE_COMMENT_DIRECTIVES='.*'
+expect "environment cannot widen the directives" 1 a.sh <<'EOF'
+# any prose at all
 EOF
 unset CODE_COMMENT_DIRECTIVES
 expect "unknown directive without configuration" 1 a.sh <<'EOF'

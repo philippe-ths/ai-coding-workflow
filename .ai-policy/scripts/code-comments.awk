@@ -6,8 +6,9 @@ function trim(s) {
 
 function is_directive(text) {
   text = trim(text)
+  if (length(text) > MAX_DIRECTIVE) return 0
   if (text ~ DIRECTIVE) return 1
-  if (extra != "" && text ~ extra) return 1
+  if (extra != "" && text ~ ("^(" extra ")$")) return 1
   return 0
 }
 
@@ -26,7 +27,7 @@ function persists(q) {
 }
 
 function opens_quote(c) {
-  if (family == "markup") return 0
+  if (family == "markup" || family == "ini" || family == "percent") return 0
   if (family == "semi") return c == "\""
   if (c == "\"" || c == "'") return 1
   if (c == "`") return family == "js" || family == "slash"
@@ -39,6 +40,8 @@ function line_marker(line, i, c, prev) {
   if (family == "js" || family == "slash") return substr(line, i, 2) == "//" && prev != ":" && prev != "\\"
   if (family == "dash") return substr(line, i, 2) == "--" && substr(line, i, 4) != "--[["
   if (family == "semi") return c == ";"
+  if (family == "ini") return (c == "#" || c == ";") && substr(line, 1, i - 1) ~ /^[ \t]*$/
+  if (family == "percent") return c == "%" && prev != "\\"
   return 0
 }
 
@@ -62,10 +65,66 @@ function heredoc_word(rest,    w) {
 }
 
 BEGIN {
-  DIRECTIVE = "^(shellcheck[ \t]|noqa|type:[ \t]*ignore|pyright:|mypy:|pylint:|ruff:|fmt:[ \t]*(off|on|skip)|isort:|pragma:|nosec|-\\*-.*coding|coding[:=]|vim?:|frozen_string_literal:|encoding:|rubocop:|eslint-disable|eslint-enable|eslint[ \t]|@ts-(expect-error|ignore|nocheck|check)|prettier-ignore|istanbul[ \t]+ignore|c8[ \t]+ignore|v8[ \t]+ignore|biome-ignore|deno-lint-ignore|deno-fmt-ignore|@jsx|@flow|/[ \t]*<reference|go:[a-z]|\\+build[ \t]|nolint|NOLINT|NOSONAR|clang-format[ \t]+(off|on)|cppcheck-suppress|IWYU[ \t]+pragma|swiftlint:|noinspection|@phpstan-|@psalm-|phpcs:|stylelint-(disable|enable)|tflint-ignore|checkov:skip|trivy:ignore|tfsec:ignore|hadolint[ \t]|yamllint[ \t]|syntax=|escape=|cspell:|codespell:ignore|\\+goose[ \t]|\\+migrate[ \t]|SPDX-License-Identifier:|Copyright[ \t]+(\\([cC]\\)|©|[0-9]))"
+  T = "[A-Za-z0-9_@/.=:*+#\"'-]+"
+  L = T "([ \t]*,[ \t]*" T ")*"
+  S = "[ \t]+"
+  DIRECTIVE = "^(" \
+    "shellcheck(" S "(disable|enable|source|shell|external-sources)=" L ")+" \
+    "|noqa(:[ \t]*" L ")?" \
+    "|type:[ \t]*ignore(\\[" L "\\])?" \
+    "|(pyright|mypy):[ \t]*" T "(\\[" L "\\])?" \
+    "|pylint:[ \t]*(disable|enable)=" L \
+    "|ruff:[ \t]*noqa(:[ \t]*" L ")?" \
+    "|fmt:[ \t]*(off|on|skip)" \
+    "|isort:[ \t]*(skip|skip_file|off|on)" \
+    "|pragma:[ \t]*no" S "(cover|branch)" \
+    "|nosec(" S L ")?" \
+    "|-\\*-[ \t]*(en)?coding[:=][ \t]*" T "[ \t]*-\\*-" \
+    "|(en)?coding[:=][ \t]*" T \
+    "|vim?:(" S "?(set" S ")?" T ")+:?" \
+    "|frozen_string_literal:[ \t]*(true|false)" \
+    "|rubocop:[ \t]*(disable|enable|todo)" S L \
+    "|eslint-(disable|enable)(-next-line|-line)?(" S L ")?" \
+    "|@ts-(expect-error|ignore|nocheck|check)" \
+    "|prettier-ignore" \
+    "|(istanbul|c8|v8)" S "ignore(" S "(next|if|else|file|start|stop))?" \
+    "|deno-lint-ignore(-file)?(" S L ")?" \
+    "|deno-fmt-ignore(-file)?" \
+    "|@jsx(Runtime|ImportSource|Frag)?" S T \
+    "|@flow(" S "strict(-local)?)?" \
+    "|/[ \t]*<reference" S "(path|types|lib)=\"[^\"]*\"[ \t]*/>" \
+    "|go:[a-z]+(" S ".*)?" \
+    "|\\+build" S ".*" \
+    "|nolint(:" L ")?" \
+    "|NOLINT(NEXTLINE|BEGIN|END)?(\\(" L "\\))?" \
+    "|NOSONAR" \
+    "|clang-format" S "(off|on)" \
+    "|cppcheck-suppress" S T \
+    "|IWYU" S "pragma:[ \t]*" T "(" S T ")?" \
+    "|swiftlint:(disable|enable)(:next|:this|:previous)?(" S T ")+" \
+    "|noinspection" S L \
+    "|@phpstan-ignore(-next-line|-line)?(" S L ")?" \
+    "|@psalm-suppress" S T \
+    "|phpcs:(ignore|disable|enable|ignoreFile)(" S L ")?" \
+    "|stylelint-(disable|enable)(-next-line|-line)?(" S L ")?" \
+    "|tflint-ignore:[ \t]*" L \
+    "|checkov:skip=" T \
+    "|(trivy|tfsec):ignore:" T \
+    "|hadolint" S "(ignore|shell)=" L \
+    "|yamllint" S "(disable|enable)(-line)?(" S "rule:" T ")*" \
+    "|(syntax|escape)=" T \
+    "|cspell:(disable|enable)(-next-line|-line)?" \
+    "|cspell:(words|ignore)(" S T ")+" \
+    "|codespell:ignore(" S T ")*" \
+    "|\\+(goose|migrate)(" S T ")+" \
+    "|SPDX-License-Identifier:[ \t]*[A-Za-z0-9.+()-]+(" S "(AND|OR|WITH)" S "[A-Za-z0-9.+()-]+)*" \
+    "|SPDX-FileCopyrightText:" S ".*" \
+    "|factory-path-ok" \
+    ")$"
   count = split(lines, list, " ")
   for (k = 1; k <= count; k++) if (list[k] != "") added[list[k] + 0] = 1
-  quote = ""; block = ""; heredoc = ""; stack = ""
+  MAX_DIRECTIVE = 100
+  quote = ""; block = ""; heredoc = ""; stack = ""; docstring = 0
 }
 
 {
@@ -79,6 +138,7 @@ BEGIN {
     next
   }
   if (quote != "" && !persists(quote)) quote = ""
+  if (docstring) flag()
   pending = ""
   n = length(line)
   i = 1
@@ -123,7 +183,7 @@ BEGIN {
     }
     if (quote != "") {
       if (length(quote) == 3) {
-        if (substr(line, i, 3) == quote) { quote = ""; i += 3; continue }
+        if (substr(line, i, 3) == quote) { quote = ""; docstring = 0; i += 3; continue }
       } else if (c == "\\" && !(family == "shell" && quote == "'")) {
         i += 2; continue
       } else if (c == quote) {
@@ -152,7 +212,9 @@ BEGIN {
       break
     }
     if ((family == "python" || family == "slash") && (substr(line, i, 3) == "\"\"\"" || substr(line, i, 3) == "'''")) {
-      quote = substr(line, i, 3); i += 3; continue
+      quote = substr(line, i, 3)
+      if (family == "python" && substr(line, 1, i - 1) ~ /^[ \t]*$/) { docstring = 1; flag() }
+      i += 3; continue
     }
     if (opens_quote(c)) quote = c
     i++

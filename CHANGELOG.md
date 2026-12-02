@@ -12,7 +12,7 @@ Agents stop leaving comments in code that a later session would read as current 
 
 ### Added
 
-- `.ai-policy/scripts/check-code-comments.sh` and `.ai-policy/scripts/code-comments.awk`: the pre-commit hook refuses a commit whose added code lines carry a comment other than a tool directive (shebang, linter or type-checker suppression, SPDX licence line), across shell, Python, JavaScript and TypeScript, C-family, SQL, markup and other languages ([#453]). Existing comments, moved files and vendored paths pass; `CODE_COMMENT_DIRECTIVES` and `CODE_COMMENT_EXCLUDE` in `.ai-policy/policy.env` add directives and excluded paths.
+- `.ai-policy/scripts/check-code-comments.sh` and `.ai-policy/scripts/code-comments.awk`: the pre-commit hook refuses a commit whose added code lines carry a comment other than a tool directive (shebang, linter or type-checker suppression, SPDX licence line), each in its bare form with no words after it and at most 100 characters, across shell, Python (docstrings included), JavaScript and TypeScript, C-family, SQL, markup, ini and other languages ([#453]). Existing comments, moved files and vendored paths pass. In `.ai-policy/policy.env`, `CODE_COMMENT_DIRECTIVES` adds directive patterns, each matched against the whole comment, and `CODE_COMMENT_EXCLUDE` replaces the default excluded paths; the environment cannot override either.
 
 ### Changed
 
