@@ -73,12 +73,12 @@ A reviewer asked to find where work fails finds things.
 Ask the second question before presenting work for the human's done decision.
 
 Drive it with two sub-agents, run in parallel, neither of which wrote the change or sees the other's findings: one hunting for where the change is wrong, one for where it is not what was asked.
-Neither is the end-to-end runner: that one observes behaviour, these read what the change claims and try to break the claim.
+Neither is the end-to-end runner: that one observes behaviour, these try to break what the change claims.
 One reviewer holding both questions lets the findings on one mask the other: a reviewer that has found three weak tests feels thorough and stops looking, and a summary that dropped the heading the human asked for goes through.
 
 ### What it is given, and what is withheld
 
-Give each the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope and file list; then the diff, and the evidence part 2 cites. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
+Give each the requirement, meaning the human's own words as aiw-github gathers them for the pull request's `## Request` section, the issue, and the plan's scope, file list, and deliverable; then the diff, the evidence part 2 cites, and, for the request reviewer, `north-star.md` and how to reach the deliverable. Label the words as the request and the rest as your reading of it, because a reviewer handed only your reading can find only work that fails your reading.
 
 Withhold the implementer's transcript, reasoning, and narrative.
 The narrative is what makes a wrong reading sound right.
@@ -95,14 +95,15 @@ The correctness reviewer:
 
 The request reviewer:
 
+- A deliverable that is missing or does not do the job asked, found by meeting it the way the human will and answering aiw-validation's questions.
 - Work that satisfies the issue or the plan and not the human's words, or their words and not their intent.
 - Change beyond what the plan named: files the plan did not list, and work inside listed files that the plan did not call for.
 
 Weak tests have a deterministic form wherever the tooling exists: change the code and see whether a test fails.
-Prefer it, and where it does not exist ask the reviewer to name, for each test, the breakage that test would catch.
+Prefer it, and where it does not exist ask the correctness reviewer to name, for each test, the breakage that test would catch.
 Unplanned change is half mechanical, because the plan names files and the diff names files.
 
-Report the two sets of findings separately, in the pull request beside the justification, each under its reviewer; merged into one list, the axis a finding came from is lost, and with it which question went unanswered.
+Report the two sets of findings separately, in the pull request after the justification, each under its own heading naming its reviewer, with "nothing found" where it found nothing; merged into one list, the axis a finding came from is lost, and with it which question went unanswered.
 
 ### What its findings are worth
 
@@ -113,7 +114,7 @@ Every finding ends in one of the four states the scoping step below requires: ch
 
 ### When it does not clear
 
-Work goes back once.
+Work goes back once, and the reviewer whose finding it was runs again as a fresh sub-agent, since one that has seen the fix has heard its narrative.
 A second pass that does not clear the same finding is an approach repeated without new evidence, which is the non-convergence rule in ai-workflow.md.
 Stop implementation, invoke aiw-failure-analysis, and tell the human that a refuting finding is what stopped the work.
 Do not try a third variation.
@@ -121,7 +122,7 @@ Do not try a third variation.
 ### When it runs
 
 It runs on every task at the Standard or Full ceremony tier (aiw-planning), and a Light task that moves up a tier picks it up there.
-At Light, the intent check aiw-validation leaves to this pass is yours: before the justification, re-read the request against the change for work that satisfies its words and not its intent.
+At Light, the request reviewer's questions are yours, as aiw-validation says.
 Instruction files that direct an agent are what the system does, so prose is not exempt by being prose.
 A change that alters no behaviour of any kind skips this the way part 3 can be empty: by an argument in terms of what the change is, never by bare assertion.
 If the sub-agents it needs are unavailable, that is the next section, not this one.

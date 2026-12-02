@@ -11,7 +11,9 @@ Every `### Removed` bullet must lead with the removed path as a backticked token
 ### Changed
 
 - `.claude/skills/aiw-verification/SKILL.md` and its `.agents/skills/` copy: the refuting pass runs as two fresh-context reviewers in parallel, one for whether the change is correct and one for whether it is what was asked, with their findings reported separately in the pull request ([#451]).
-- `.claude/skills/aiw-validation/SKILL.md` and its `.agents/skills/` copy: the intent check points to the request reviewer.
+- `.claude/skills/aiw-validation/SKILL.md` and its `.agents/skills/` copy: the request reviewer, not the agent that wrote the change, meets the deliverable and answers validation's questions; the author answers them only at the Light tier.
+- `.claude/skills/aiw-github/SKILL.md` and its `.agents/skills/` copy: the pull request body carries each refuting reviewer's findings under its own heading.
+- `.claude/skills/aiw-orchestration/SKILL.md` and its `.agents/skills/` copy: both refuting reviewers get the strongest tier.
 
 [#451]: https://github.com/philippe-ths/ai-coding-workflow/issues/451
 
