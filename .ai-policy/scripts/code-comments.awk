@@ -42,14 +42,16 @@ function next_heredoc(    sp) {
   heredoc = substr(heredoc, 1, index(heredoc, ":") - 1)
 }
 
-function open_block(rest,    j) {
+function open_block(rest,    j, body) {
   j = index(rest, "*/")
+  body = (j > 0) ? substr(rest, 1, j - 1) : rest
+  sub(/^[*]+/, "", body)
   if (j > 0) {
-    if (!is_directive(substr(rest, 1, j - 1))) flag()
+    if (!is_directive(body)) flag()
     return j + 1
   }
   block = 1
-  block_ok = is_directive(rest)
+  block_ok = is_directive(body)
   block_len = length(trim(rest))
   if (!block_ok) flag()
   return 0
@@ -93,7 +95,6 @@ function scan_shell(    top) {
     if (substr(line, i, 2) == "((") { stack = stack "A"; i += 2; continue }
     if (c == "\"" || c == "'" || c == "`" || c == "(") { stack = stack c; i++; continue }
     if (c == ")" && top == "(") { pop(); i++; continue }
-    if (substr(line, i, 3) == "<<<") { i += 3; continue }
     if (substr(line, i, 2) == "<<") {
       w = heredoc_word(substr(line, i + 2))
       if (w != "") pending = (pending == "") ? w : pending " " w
@@ -121,7 +122,7 @@ function scan_python(    tq) {
     tq = substr(line, i, 3)
     if (tq == "\"\"\"" || tq == "'''") {
       quote = tq
-      if (start_depth == 0 && !continued && substr(line, 1, i - 1) ~ /^[ \t]*[rRbBuUfF]?[rRbB]?$/) { docstring = 1; flag() }
+      if (start_depth == 0 && !continued && (substr(line, 1, i - 1) ~ /^[ \t]*[rRbBuUfF]?[rRbBuUfF]?$/ || substr(line, 1, i - 1) ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t].*:[ \t]*[rRbBuUfF]?[rRbBuUfF]?$/)) { docstring = 1; flag() }
       i += 3; continue
     }
     if (c == "\"" || c == "'") quote = c
@@ -148,7 +149,7 @@ function scan_c_like(    skip) {
       if (c == quote) quote = ""
       i++; continue
     }
-    if (substr(line, i, 2) == "/*") {
+    if (substr(line, i, 2) == "/*" && prev != "\\") {
       skip = open_block(substr(line, i + 2))
       if (skip == 0) return
       i = i + 2 + skip
@@ -169,6 +170,7 @@ function scan_yaml() {
     prev = (i > 1) ? substr(line, i - 1, 1) : ""
     if (quote != "") {
       if (quote == "\"" && c == "\\") { i += 2; continue }
+      if (quote == "'" && substr(line, i, 2) == "''") { i += 2; continue }
       if (c == quote) quote = ""
       i++; continue
     }
@@ -191,19 +193,21 @@ BEGIN {
     "|type:[ \t]*ignore(\\[" L "\\])?" \
     "|pyright:[ \t]*(ignore|strict|basic|standard)(\\[" L "\\])?" \
     "|mypy:[ \t]*(ignore-errors|strict|(disable|enable)-error-code=" L ")" \
-    "|pylint:[ \t]*(disable|enable)=" L \
+    "|pylint:[ \t]*(disable|enable|disable-next)=" L \
+    "|pyre-(ignore|fixme)(\\[" L "\\])?" \
     "|ruff:[ \t]*noqa(:[ \t]*" L ")?" \
     "|fmt:[ \t]*(off|on|skip)" \
     "|isort:[ \t]*(skip|skip_file|off|on)" \
     "|pragma:[ \t]*no" S "(cover|branch)" \
     "|nosec(" S L ")?" \
-    "|-\\*-[ \t]*coding[:=][ \t]*[A-Za-z0-9_-]+[ \t]*-\\*-" \
+    "|-\\*-[ \t]*(en)?coding[:=][ \t]*[A-Za-z0-9_-]+[ \t]*-\\*-" \
     "|coding[:=][ \t]*[A-Za-z0-9_-]+"
   if (family == "shell") DIRECTIVE = "^(" \
     "shellcheck(" S "(disable|enable|source|shell|external-sources)=" L ")+"
   if (family == "yaml") DIRECTIVE = "^(" \
     "yamllint" S "(disable|enable)(-line)?(" S "rule:" T ")*" \
-    "|yaml-language-server:[ \t]*\\$schema=[^ \t]+"
+    "|yaml-language-server:[ \t]*\\$schema=[^ \t]+" \
+    "|v?[0-9]+(\\.[0-9]+)*"
   if (family == "js") DIRECTIVE = "^(" \
     "eslint-(disable|enable)(-next-line|-line)?(" S L ")?" \
     "|@ts-(expect-error|ignore|nocheck|check)" \
@@ -213,9 +217,16 @@ BEGIN {
     "|@jsx(Runtime|ImportSource|Frag)?" S T \
     "|[@#]__(PURE|NO_SIDE_EFFECTS)__" \
     "|webpack(ChunkName|Prefetch|Preload|Mode|Ignore|Exports|Include|Exclude)" ":[ \t]*(" T "|\"[A-Za-z0-9_./\\[\\]-]*\")" \
-    "|@vite-ignore"
+    "|@vite-ignore" \
+    "|deno-lint-ignore(-file)?(" S L ")?" \
+    "|deno-fmt-ignore(-file)?" \
+    "|@flow(" S "strict(-local)?)?" \
+    "|@jest-environment" S T \
+    "|noinspection" S L \
+    "|NOSONAR"
   if (family == "go") DIRECTIVE = "^(" \
-    "go:(build" S "[A-Za-z0-9_!&|() .]+|generate" S ".+|embed(" S T ")+|linkname" S T "(" S T ")?|noinline|nosplit|noescape|norace|uintptrescapes)" \
+    "go:(build" S "[A-Za-z0-9_!&|() .]+|generate" S ".+|embed(" S T ")+|linkname" S T "(" S T ")?|(wasmexport|wasmimport|debug)" S T "(" S T ")?|noinline|nosplit|noescape|norace|uintptrescapes)" \
+    "|export" S "[A-Za-z_][A-Za-z0-9_]*" \
     "|nolint(:" L ")?"
   DIRECTIVE = DIRECTIVE \
     "|SPDX-License-Identifier:[ \t]*[A-Za-z0-9.+()-]+(" S "(AND|OR|WITH)" S "[A-Za-z0-9.+()-]+)*" \
@@ -242,10 +253,10 @@ BEGIN {
     if (line ~ /^[ \t]*$/ || RLENGTH > scalar_indent) next
     scalar_indent = -1
   }
-  if (family != "shell" && family != "python" && quote != "`") quote = ""
+  if (family != "shell" && family != "python" && family != "yaml" && quote != "`") quote = ""
   if (family == "python" && length(quote) != 3) quote = ""
   if (docstring) flag()
-  if (family == "python" && quote == "" && depth == 0 && !continued && line ~ /^[ \t]*[rRbBuUfF]?[rRbB]?("([^"\\]|\\.)*"|'([^'\\]|\\.)*')[ \t]*;?[ \t]*$/) flag()
+  if (family == "python" && quote == "" && depth == 0 && !continued && line ~ /^[ \t]*[rRbBuUfF]?[rRbBuUfF]?("([^"\\]|\\.)*"|'([^'\\]|\\.)*')[ \t]*;?[ \t]*$/) flag()
   start_depth = depth
   pending = ""
   n = length(line)
