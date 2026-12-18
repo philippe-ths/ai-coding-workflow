@@ -11,12 +11,16 @@ set -eu
 # One bash -n per file: given several files, bash checks only the first and treats
 # the rest as its arguments.
 SYNTAX_ERRORS=0
+PARSERS="bash"
+[ -x /bin/bash ] && PARSERS="bash /bin/bash"
 for script in ./.ai-policy/scripts/*.sh ./.ai-policy/hooks/*.sh ./.githooks/*; do
   [ -f "$script" ] || continue
-  if ! bash -n "$script"; then
-    echo "Syntax error in $script" >&2
-    SYNTAX_ERRORS=$((SYNTAX_ERRORS + 1))
-  fi
+  for parser in $PARSERS; do
+    if ! "$parser" -n "$script"; then
+      echo "Syntax error in $script under $parser" >&2
+      SYNTAX_ERRORS=$((SYNTAX_ERRORS + 1))
+    fi
+  done
 done
 if [ "$SYNTAX_ERRORS" -gt 0 ]; then
   exit 1

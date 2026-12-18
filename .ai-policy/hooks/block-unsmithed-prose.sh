@@ -121,9 +121,9 @@ shell_targets() {
     fi
     out="$(
       printf '%s\n' "$seg" | grep -oE '[0-9&]?>>?[[:space:]]*[^[:space:]<>&|;]+' | sed -E 's/^[0-9&]?>>?[[:space:]]*//'
-      case " $seg " in
-        *" tee "*) printf '%s\n' "${seg#*tee }" | tr ' ' '\n' | grep -v '^-' ;;
-      esac
+      if printf ' %s ' "$seg" | grep -q ' tee '; then
+        printf '%s\n' "${seg#*tee }" | tr ' ' '\n' | grep -v '^-'
+      fi
       if printf '%s' "$seg" | grep -Eq '(^|[[:space:]])(sed|perl)[[:space:]]+(-[^[:space:]]*[[:space:]]+)*-[[:alnum:]]*i'; then
         printf '%s\n' "$seg" | tr ' ' '\n' | grep -v '^-'
       fi
