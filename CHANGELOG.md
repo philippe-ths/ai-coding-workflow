@@ -6,6 +6,15 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.41.1 - 2026-12-18
+
+### Fixed
+
+- `.ai-policy/hooks/block-unsmithed-prose.sh`: parses under macOS `/bin/bash` 3.2, which closed a command substitution at a `case` pattern's `)` and failed every Bash, Write and Edit call wherever the hook ran under it ([#461]).
+- `.ai-policy/scripts/project-validation.sh`: also parses each policy script with `/bin/bash` where present, so a syntax error only bash 3.2 sees fails validation ([#461]).
+
+[#461]: https://github.com/philippe-ths/ai-coding-workflow/issues/461
+
 ## 5.41.0 - 2026-12-02
 
 Agents stop leaving comments in code that a later session would read as current fact. A commit whose added lines of Python, JavaScript, TypeScript, shell, Go or YAML carry any comment other than a tool directive is refused, so the reason for a change lives in the commit, pull request or issue instead.
