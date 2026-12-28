@@ -115,7 +115,7 @@ if [ -x /bin/bash ]; then
   mkdir -p other-bash
   printf '#!/bin/sh\nexec /bin/bash "$@"\n' > other-bash/bash
   chmod +x other-bash/bash
-  for suite in test-validation-state test-ordinary; do
+  for suite in test-validation-state test-unsmithed-prose-hook test-ordinary; do
     printf '#!/usr/bin/env bash\necho "%s ran with $(command -v bash)"\n' "$suite" > ".ai-policy/scripts/$suite.sh"
     chmod +x ".ai-policy/scripts/$suite.sh"
   done
@@ -123,8 +123,10 @@ if [ -x /bin/bash ]; then
   rc=0
   out_both="$(PATH="$SANDBOX/other-bash:$PATH" ./.ai-policy/scripts/project-validation.sh 2>&1)" || rc=$?
   assert_exit "a repeated suite that passes under both passes" 0 "$rc"
-  assert_contains "a listed suite runs under the default bash" "$out_both" "test-validation-state ran with $SANDBOX/other-bash/bash"
-  assert_contains "a listed suite runs again under /bin/bash" "$out_both" "test-validation-state ran with /bin/bash"
+  for suite in test-validation-state test-unsmithed-prose-hook; do
+    assert_contains "$suite runs under the default bash" "$out_both" "$suite ran with $SANDBOX/other-bash/bash"
+    assert_contains "$suite runs again under /bin/bash" "$out_both" "$suite ran with /bin/bash"
+  done
   assert_not_contains "an unlisted suite is not repeated" "$out_both" "test-ordinary ran with /bin/bash"
 
   rc=0
