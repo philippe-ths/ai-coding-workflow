@@ -203,12 +203,11 @@ refuse_on_protected_branch() {
   done
 }
 
-pushes_only_tags() {
-  local token seen_remote=false tags=0
+writes_no_branch() {
+  local token seen_remote=false named=0
   for token in ${1#git push}; do
     case "$token" in
-      --follow-tags) return 1 ;;
-      --tags) tags=1; continue ;;
+      --tags) named=1; continue ;;
       -*) continue ;;
     esac
     if [ "$seen_remote" = false ]; then
@@ -216,22 +215,22 @@ pushes_only_tags() {
       continue
     fi
     token="${token#+}"
-    tags=1
+    named=1
     case "$token" in
-      refs/tags/*|*:refs/tags/*) continue ;;
+      :?*|refs/tags/*|*:refs/tags/*) continue ;;
     esac
     git show-ref --verify --quiet "refs/tags/$token" || return 1
     if git show-ref --verify --quiet "refs/heads/$token"; then
       return 1
     fi
   done
-  [ "$tags" -eq 1 ]
+  [ "$named" -eq 1 ]
 }
 
 judge_recognised_push() {
   parse_push_command "$1"
   refuse_protected_target "$1"
-  if pushes_only_tags "$1" || is_delete_only_push; then
+  if writes_no_branch "$1" || is_delete_only_push; then
     return 0
   fi
   refuse_on_protected_branch "$1"
@@ -255,16 +254,17 @@ case "$COMMAND" in
   git\ push*) READING="$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -f "$ROOT_DIR/.ai-policy/hooks/known-commands.awk" 2>/dev/null)" || READING="" ;;
 esac
 
-if [ "${READING%%[!a-z]*}" != "known" ]; then
-  judge_as_one_string "$COMMAND"
-  exit 0
-fi
-
+RECOGNISED="no"
 while IFS="$SEPARATOR" read -r KIND STEP; do
   case "$KIND" in
+    known) RECOGNISED="yes" ;;
     push) judge_recognised_push "$STEP" ;;
     commit) refuse_on_protected_branch "$STEP" ;;
   esac
-done <<<"$READING"
+done < <(printf '%s\n' "$READING")
+
+if [ "$RECOGNISED" = "no" ]; then
+  judge_as_one_string "$COMMAND"
+fi
 
 exit 0

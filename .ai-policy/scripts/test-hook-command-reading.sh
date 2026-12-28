@@ -259,7 +259,7 @@ EOF"
 
 ( cd "$REPO" && git checkout -q main && git branch both && git tag both && git tag other )
 push_blocked "the branch pushed while standing on main" "git push origin work 2>&1 | tail -1 && gh pr create --base dev --title x --body-file $GOOD"
-for step in "git commit -m x" "git push" "git push origin main" "git push origin work v1.0.0" "git push --tags --follow-tags"; do
+for step in "git commit -m x" "git push" "git push origin main" "git push origin work v1.0.0" "git push --follow-tags"; do
   push_blocked "a tag pushed from main, then $step" "git push origin v1.0.0 && $step"
   push_blocked "a branch deleted from main, then $step" "git push origin :old && $step"
 done
@@ -269,9 +269,20 @@ for push in "git push origin both" "git push origin HEAD:refs/heads/other" "git 
   push_blocked "standing on main, $push" "$push; date"
 done
 push_allowed "a tag named in full from main" "git push origin refs/tags/new HEAD:refs/tags/newer +other; date"
+for push in "git push --tags --follow-tags" "git push --follow-tags origin v1.0.0" "git push origin :old v1.0.0"; do
+  push_allowed "standing on main, $push, which writes no branch" "$push; date"
+done
 push_allowed "every tag pushed from main, piped" "git push origin --tags 2>&1 | tail -1"
 push_allowed "a tag pushed from main, piped" "git push origin v1.0.0 2>&1 | tail -1"
 push_allowed "a merged branch deleted from main, piped" "git push origin --delete work 2>&1 | tail -1"
+
+if command -v sandbox-exec >/dev/null 2>&1; then
+  READ_ONLY="$TMP/read-only-hook"
+  PROFILE='(version 1)(allow default)(deny file-write* (subpath "/"))(allow file-write* (literal "/dev/null"))'
+  printf "#!/bin/sh\nexec sandbox-exec -p '%s' /bin/bash '%s'\n" "$PROFILE" "$PUSH_HOOK" > "$READ_ONLY"
+  chmod +x "$READ_ONLY"
+  expect 2 "$READ_ONLY" "a push to main when no temporary file can be written" "git push origin HEAD:main"
+fi
 
 echo "The reader speaks only when it recognises every part:"
 
@@ -363,16 +374,11 @@ record "push${SEP}git push work 2" "$(printf '%s\n' 'git push work "2">/dev/null
 record "text${SEP}a\b\"c\$d" "$(printf '%s\n' 'gh pr edit 5 --body "a\b\"c\$d"' | LC_ALL=C awk -f "$READER" | tail -1)" "backslashes in double quotes read as the shell reads them"
 
 inline() { printf 'gh pr edit 5 --body "$(cat <<\x27EOF\x27\n%s\nEOF\n)"' "$1"; }
-for text in "1) run \`x\`" ") \" ; git push origin HEAD:main; echo \"" "it's (a' ) \$(x)" "(\"(\") \`x\`" "\\( ) \`x\`"; do
+for text in "1) run \`x\`" ") \" ; git push origin HEAD:main; echo \"" "it's (a' ) \$(x)" "(\"(\") \`x\`" "\\( ) \`x\`" "it's" "plain"; do
   recognised "$(inline "$text")"
   SHELL=/bin/bash left_alone "$(inline "$text")"
   CLAUDE_CODE_SHELL=/bin/bash left_alone "$(inline "$text")"
 done
-export SHELL=/bin/bash
-for text in "1) run x" "it's (a (b)) \`x\` and \"y\"" "\`x\` costs \$5 (#466)"; do
-  recognised "$(inline "$text")"
-done
-
 LONG="$PR"
 for ((n = 0; n < 1500; n++)); do LONG="$LONG
 echo \"line $n of a long command\""; done

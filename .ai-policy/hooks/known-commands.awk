@@ -55,22 +55,14 @@ function runs_in_zsh() {
   return (ENVIRON["CLAUDE_CODE_SHELL"] != "" ? ENVIRON["CLAUDE_CODE_SHELL"] : ENVIRON["SHELL"]) ~ /\/zsh$/
 }
 
-function ends_early_in_old_bash(body) {
-  if (body !~ /[`"$]/) return 0
-  if (body ~ /\\[()]/) return 1
-  while (gsub(/[(][^()'"`\\\n]*[)]/, "", body)) continue
-  return body ~ /[)]/
-}
-
 function dollar(quoted,    text, marker, body) {
   text = ahead()
   if (quoted && length(line) - position < WINDOW && match(text, /^[$][(]cat <<('[A-Za-z_]+'|"[A-Za-z_]+"|[A-Za-z_]+)[ \t]*$/)) {
-    if (here_waiting) return refuse()
+    if (here_waiting || !runs_in_zsh()) return refuse()
     marker = substr(text, 9)
     sub(/[ \t]+$/, "", marker)
     body = here_document(marker_of(marker), 0, marker ~ /^['"]/)
     sub(/\n+$/, "", body)
-    if (!runs_in_zsh() && ends_early_in_old_bash(body)) return refuse()
     if (unknown || !next_line()) return ""
     if (!match(line, /^[ \t]*[)]/)) return refuse()
     position = RLENGTH + 1
