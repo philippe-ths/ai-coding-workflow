@@ -39,7 +39,7 @@ Version: 2.9.2
 ## Build and Validate
 - `./.ai-policy/scripts/run-validation.sh` runs validation and records the result the commit and push gate reads; it takes about seven minutes.
 - Validation runs `bash -n` on the policy layer, every executable `.ai-policy/scripts/test-*.sh` (found by glob, so a test without the executable bit never runs), then `scripts/repo-validation.sh`.
-- Only the suites named in `SUITES_RUN_UNDER_BOTH_BASHES` in `.ai-policy/scripts/project-validation.sh` also run under macOS's bash 3.2, so a script that breaks only there passes validation unless its suite is listed.
+- Where the default `bash` is newer than macOS's 3.2, every policy script is still syntax-checked under 3.2, but only the suites named in `SUITES_RUN_UNDER_BOTH_BASHES` in `.ai-policy/scripts/project-validation.sh` run under it, so list a suite there when its script fails only at run time under 3.2.
 - `scripts/repo-validation.sh` lists its checks by name and skips any that is not executable, so a new factory test under `scripts/` runs only once it is added there and made executable.
 - `scripts/check-prose-integrity.sh` enforces the prose constraints above, and also that every skill listing the done gate names the same members as `ai-workflow.md` and that a skill claiming a Task Flow step number matches it.
 - It is structural only: it cannot tell whether two passages contradict.
