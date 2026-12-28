@@ -84,10 +84,6 @@ is_tag_push() {
   return 1
 }
 
-if is_tag_push "$COMMAND"; then
-  exit 0
-fi
-
 # One parse, two questions: what does this command write to, and is it only
 # deleting? Both are read from the same tokens so they cannot drift apart or
 # reach different conclusions about the same command.
@@ -155,10 +151,6 @@ parse_push_command() {
   return 0
 }
 
-# Non-push commands leave the counts at zero, so both questions below answer no
-# and the command falls through to the current-branch rule, as it should.
-parse_push_command "$COMMAND" || :
-
 # Does an explicit refspec name a protected branch as its target?
 # `git push origin HEAD:main` writes to a protected branch while the current
 # branch is unprotected, so the current-branch check below cannot see it.
@@ -175,13 +167,6 @@ targets_protected_branch() {
   return 1
 }
 
-if targets_protected_branch; then
-  echo "Blocked: '$COMMAND' targets protected branch." >&2
-  echo "The refspec writes to a protected branch even though the current branch is not one." >&2
-  echo "Open a pull request instead; merging it is the human's decision." >&2
-  exit 2
-fi
-
 # Does the command only delete refs? A deletion writes to no branch's contents,
 # so the current-branch rule below does not apply to it. A deletion naming a
 # protected branch was already rejected above, so what reaches here removes
@@ -195,9 +180,37 @@ is_delete_only_push() {
   [ "$PUSH_REFSPECS" -gt 0 ] && [ "$PUSH_DELETIONS" -eq "$PUSH_REFSPECS" ]
 }
 
-if is_delete_only_push; then
-  exit 0
-fi
+push_commands() {
+  local parsed
+  parsed="$(printf '%s' "$COMMAND" | LC_ALL=C awk -f "$ROOT_DIR/.ai-policy/hooks/shell-commands.awk" 2>/dev/null \
+    | awk -F '\037' '$1 == "C" { line = $3; for (k = 4; k <= NF; k++) line = line " " $k; print line }' \
+    | sed -nE 's/^(([{!]|then|do|else) )*(git push( .*)?)$/\3/p')" || parsed=""
+  printf '%s\n' "${parsed:-$COMMAND}"
+}
+
+STANDS_ON_BRANCH_RULE="no"
+case "$COMMAND" in
+  git\ commit*) STANDS_ON_BRANCH_RULE="yes" ;;
+  *)
+    while IFS= read -r PUSH; do
+      if is_tag_push "$PUSH"; then
+        continue
+      fi
+      parse_push_command "$PUSH" || :
+      if targets_protected_branch; then
+        echo "Blocked: '$PUSH' targets protected branch." >&2
+        echo "The refspec writes to a protected branch even though the current branch is not one." >&2
+        echo "Open a pull request instead; merging it is the human's decision." >&2
+        exit 2
+      fi
+      if is_delete_only_push; then
+        continue
+      fi
+      STANDS_ON_BRANCH_RULE="yes"
+    done <<<"$(push_commands)"
+    ;;
+esac
+[ "$STANDS_ON_BRANCH_RULE" = "yes" ] || exit 0
 
 CURRENT_BRANCH="$("$ROOT_DIR/.ai-policy/scripts/current-branch.sh")"
 

@@ -6,6 +6,18 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.42.1 - 2026-12-28
+
+A correct push or pull request command goes through first time. Two hooks read a command as one string, so they took `--base main` on a later command for the push target, a `;` for part of a file name, and a multi-line body for a missing one.
+
+### Fixed
+
+- `.ai-policy/hooks/shell-commands.awk`: new; splits a shell command into its simple commands, following quotes, separators, redirects, substitutions, here-documents and variables set once to a literal ([#466]).
+- `.ai-policy/hooks/check-pr-verification.sh`: judges each `gh pr create` or `gh pr edit` on its own body, including a multi-line one, one the same command writes with a `cat` here-document, and one at a path that starts with a variable the command sets to a literal ([#466]). A lacking body no longer passes because a later command names a good one, or because an older file sits at the path. A command the reader cannot split, or that only mentions the pull request commands, is treated as before.
+- `.ai-policy/hooks/block-protected-branch-bash.sh`: judges each push on its own arguments ([#466]). A push to a protected branch no longer passes because it is quoted, followed by a `;`, or followed by a command with a tag flag.
+
+[#466]: https://github.com/philippe-ths/ai-coding-workflow/issues/466
+
 ## 5.42.0 - 2026-12-28
 
 A new git worktree of a target starts with the same checks as its main checkout. The installed files are gitignored there, so until now a worktree began without them, and every agent hook and git hook in it silently did nothing.

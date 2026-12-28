@@ -34,13 +34,6 @@ set -eu
 # thought of as a prompt. A file an agent reads because prose tells it to is
 # outside what a path rule can see; aiw-prompt-smith's Layer question covers
 # that at plan time.
-#
-# Like block-pr-merge.sh, this matches the command string rather than parsing
-# the shell, so a command that merely quotes the pull-request-creating form —
-# writing this file, say — is blocked too. That is the deliberate trade the
-# other hooks in this directory make: knowing what is inside a heredoc means
-# parsing shell, and a guard that parses shell is a guard with holes in it.
-# Author such content with a file-writing tool rather than a shell heredoc.
 
 # shellcheck source=lib-agent-read-paths.sh
 . "$(dirname "$0")/lib-agent-read-paths.sh"
@@ -256,6 +249,116 @@ printf '%s' "$COMMAND" \
   | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+(create|edit)([^[:alnum:]_-]|$)' \
   || exit 0
 
+SEP="$(printf '\037')"
+LINE_BREAK="$(printf '\036')"
+
+unpack() { printf '%s' "$1" | tr "$LINE_BREAK" '\n'; }
+
+shown() { printf '%s' "$COMMAND" | head -c 300; }
+
+refuse_unreadable_path() {
+  if printf '%s' "$1" | grep -q '[$`]'; then
+    deny "'$(shown)'" "The body file path is built from a shell variable whose value this command does not show. Pass a literal path."
+  fi
+  if [ -z "$1" ] || [ ! -r "$1" ]; then
+    deny "'$(shown)'" "The body file '$1' does not exist yet. Write it in one step and open the pull request in the next, so the justification can be read before it is published."
+  fi
+}
+
+body_written_earlier() {
+  local wanted="$1" upto="$2" n=0 line kind path adds content text="" known="no"
+  while IFS= read -r line; do
+    n=$((n + 1))
+    [ "$n" -lt "$upto" ] || break
+    case "$line" in "W$SEP"*) ;; *) continue ;; esac
+    IFS="$SEP" read -r kind path adds content <<<"$line"
+    [ "$path" = "$wanted" ] || continue
+    case "$content" in
+      "="*) ;;
+      *) known="no"; continue ;;
+    esac
+    content="$(unpack "${content#=}")"
+    if [ "$adds" = ">" ]; then
+      text="$content"; known="yes"
+    elif [ "$known" = "yes" ]; then
+      text="$text
+$content"
+    elif [ -r "$wanted" ]; then
+      text="$(cat "$wanted")
+$content"; known="yes"
+    fi
+  done <<<"$PARSED"
+  [ "$known" = "yes" ] || return 1
+  printf '%s' "$text"
+}
+
+judge_pr_command() {
+  local at="$1" record="$2" kind input value="" path="" from="" i=0 action="" written
+  local -a words
+  IFS="$SEP" read -r -a words <<<"$record"
+  input="${words[1]}"
+  i=2
+  while [ "$i" -lt "${#words[@]}" ]; do
+    case "${words[$i]##*/}|${words[$((i + 1))]:-}|${words[$((i + 2))]:-}" in
+      "gh|pr|create"|"gh|pr|edit") action="${words[$((i + 2))]}"; i=$((i + 3)); break ;;
+    esac
+    i=$((i + 1))
+  done
+  [ -n "$action" ] || return 1
+  while [ "$i" -lt "${#words[@]}" ]; do
+    case "${words[$i]}" in
+      --body-file|-F) from="file"; path="${words[$((i + 1))]:-}"; i=$((i + 1)) ;;
+      --body-file=*) from="file"; path="${words[$i]#*=}" ;;
+      -F?*) from="file"; path="${words[$i]#-F}"; path="${path#=}" ;;
+      --body|-b) [ "$from" = "file" ] || from="text"; value="${words[$((i + 1))]:-}"; i=$((i + 1)) ;;
+      --body=*) [ "$from" = "file" ] || from="text"; value="${words[$i]#*=}" ;;
+      -b?*) [ "$from" = "file" ] || from="text"; value="${words[$i]#-b}"; value="${value#=}" ;;
+      --title|-t|--base|-B|--head|-H|--repo|-R|--label|-l|--assignee|-a|--reviewer|-r|--milestone|-m|--project|-p|--template|-T) i=$((i + 1)) ;;
+    esac
+    i=$((i + 1))
+  done
+  case "$from" in
+    text) check_body "$(unpack "$value")" "'$(shown)'" ;;
+    file)
+      path="$(unpack "$path")"
+      if [ "$path" = "-" ] && [ "${input#=}" != "$input" ]; then
+        check_body "$(unpack "${input#=}")" "'$(shown)'"
+        return 0
+      fi
+      if written="$(body_written_earlier "$path" "$at")"; then
+        check_body "$written" "'$(shown)'"
+        return 0
+      fi
+      case "$path" in "~"/*) path="$HOME/${path#\~/}" ;; esac
+      refuse_unreadable_path "$path"
+      check_body "$(cat "$path")" "'$(shown)'"
+      ;;
+    *)
+      [ "$action" = "edit" ] \
+        || deny "'$(shown)'" "The body is not on the command line, so the justification could not be read. Write it to a file and pass --body-file."
+      ;;
+  esac
+  return 0
+}
+
+hands_text_to_a_shell() {
+  printf '%s\n' "$PARSED" | grep -E "^C$SEP" | tr "$SEP" ' ' \
+    | grep -Eq '(^|[[:space:]/])(bash|sh|zsh|dash|ksh|eval|xargs|ssh)[[:space:]].*gh[[:space:]]+pr[[:space:]]+(create|edit)'
+}
+
+PARSED="$(printf '%s' "$COMMAND" | LC_ALL=C awk -f "$(dirname "$0")/shell-commands.awk" 2>/dev/null)" || PARSED="BROKEN"
+if [ "$PARSED" != "BROKEN" ] && ! hands_text_to_a_shell; then
+  JUDGED="no"
+  POSITION=0
+  while IFS= read -r RECORD; do
+    POSITION=$((POSITION + 1))
+    case "$RECORD" in
+      "C$SEP"*) if judge_pr_command "$POSITION" "$RECORD"; then JUDGED="yes"; fi ;;
+    esac
+  done <<<"$PARSED"
+  [ "$JUDGED" = "no" ] || exit 0
+fi
+
 # `gh pr edit` that does not touch the body leaves the body as it was.
 if printf '%s' "$COMMAND" | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+edit([^[:alnum:]_-]|$)'; then
   printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$)' || exit 0
@@ -269,12 +372,6 @@ if printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body-file|-F)([[:space:]
   BODY_PATH="$(printf '%s' "$COMMAND" \
     | sed -nE 's/.*(^|[[:space:]])(--body-file|-F)[[:space:]=]+("([^"]*)"|'"'"'([^'"'"']*)'"'"'|([^[:space:]]+)).*/\4\5\6/p' \
     | head -1)"
-  # This hook runs before the command does, so it sees the path as written.
-  # Two shapes it cannot resolve, both of which look like a working command:
-  # a path built from a shell variable, which is not in this hook's
-  # environment, and a path to a file the same command is about to create with
-  # a heredoc. Both are named explicitly, because "could not read the file" is
-  # a useless thing to tell someone whose command was about to work.
   case "$BODY_PATH" in
     "~"/*) BODY_PATH="$HOME/${BODY_PATH#\~/}" ;;
   esac

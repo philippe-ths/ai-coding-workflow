@@ -1,6 +1,6 @@
 # AI Workflow
 
-Version: 5.42.0
+Version: 5.42.1
 
 ## First Principles
 
