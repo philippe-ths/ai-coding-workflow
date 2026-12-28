@@ -17,7 +17,7 @@ Validation passes, and pushes are possible, on a Mac whose `bash` is the system'
 
 ### Changed
 
-- `.ai-policy/scripts/project-validation.sh`: where `/bin/bash` is not the default `bash`, runs those two suites a second time with it ([#463]). A syntax check cannot find these faults, because bash 3.2 reads the inside of `$(...)` only when it runs.
+- `.ai-policy/scripts/project-validation.sh`: where `/bin/bash` is not the default `bash`, runs `test-unsmithed-prose-hook.sh` and `test-validation-state.sh`, which covers the fingerprint, a second time with it ([#463]). The existing bash 3.2 syntax check passed both faults, since each shows only when the script runs.
 
 [#463]: https://github.com/philippe-ths/ai-coding-workflow/issues/463
 
