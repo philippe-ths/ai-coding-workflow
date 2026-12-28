@@ -6,6 +6,8 @@ BODY_HOOK="$ROOT_DIR/.ai-policy/hooks/check-pr-verification.sh"
 PUSH_HOOK="$ROOT_DIR/.ai-policy/hooks/block-protected-branch-bash.sh"
 READER="$ROOT_DIR/.ai-policy/hooks/known-commands.awk"
 
+export SHELL=/bin/zsh
+unset CLAUDE_CODE_SHELL
 SEP="$(printf '\037')"
 PASS=0
 FAIL=0
@@ -193,6 +195,10 @@ body_blocked "a pull request opened only when its here-document failed" \
 $GOOD_BODY
 EOF"
 
+ln -s "$TMP/nowhere" "$TMP/link.md"
+body_blocked "a here-document through a link that leads nowhere" "$(write_good "$TMP/link.md")
+gh pr create --title x --body-file $TMP/link.md"
+
 echo "A command with anything unlisted gets the original decision:"
 
 for change in "sed -i '' '/Request/d' $NEW" "cp $BAD $NEW" "mv $BAD $NEW" "./tidy.sh" "MODE=1 ./tidy.sh" "head -1 $BAD > $NEW" \
@@ -251,7 +257,7 @@ bash <<'EOF'
 git push origin main
 EOF"
 
-( cd "$REPO" && git checkout -q main )
+( cd "$REPO" && git checkout -q main && git branch both && git tag both && git tag other )
 push_blocked "the branch pushed while standing on main" "git push origin work 2>&1 | tail -1 && gh pr create --base dev --title x --body-file $GOOD"
 for step in "git commit -m x" "git push" "git push origin main" "git push origin work v1.0.0" "git push --tags --follow-tags"; do
   push_blocked "a tag pushed from main, then $step" "git push origin v1.0.0 && $step"
@@ -259,6 +265,10 @@ for step in "git commit -m x" "git push" "git push origin main" "git push origin
 done
 push_blocked "a bare push from main, piped" "git push 2>&1 | tail -1"
 push_blocked "a tag, then a bare push from main" "git push origin v1.0.0 && git push"
+for push in "git push origin both" "git push origin HEAD:refs/heads/other" "git push origin HEAD:other" "git push origin other work"; do
+  push_blocked "standing on main, $push" "$push; date"
+done
+push_allowed "a tag named in full from main" "git push origin refs/tags/new HEAD:refs/tags/newer +other; date"
 push_allowed "every tag pushed from main, piped" "git push origin --tags 2>&1 | tail -1"
 push_allowed "a tag pushed from main, piped" "git push origin v1.0.0 2>&1 | tail -1"
 push_allowed "a merged branch deleted from main, piped" "git push origin --delete work 2>&1 | tail -1"
@@ -273,6 +283,16 @@ git status" "cd x; git push" "git push; git switch -q main" "$PR --label a,b -d 
   recognised "$command"
 done
 
+for size in 199 200 201 400 401; do
+  WORD="$(printf "%${size}s" '' | tr ' ' a)"
+  GAP="$(printf "%${size}s" '')"
+  for command in "gh pr edit 5 --body \"$WORD\"" "gh pr edit 5 --body $WORD" "gh pr edit 5 --body$GAP$WORD" "gh pr edit 5 --body '$WORD'"; do
+    record "text${SEP}$WORD" "$(printf '%s\n' "$command" | LC_ALL=C awk -f "$READER" | tail -1)" "$size characters read whole: ${command:0:25}"
+  done
+  left_alone "git push >$GAP/dev/null/x"
+  left_alone "gh pr edit 5 --title$GAP--add-label --body x --body y"
+done
+
 for command in "git push &" "git push &&" "git push |" "; git push" "git push;; date" "git push | | tail" "git push |& tail" "(git push)" "{ git push; }" "! git push" \
   "git push 'x" "git push \"x" "git push \"\`x\`\"" "git push \`x\`" "git push \$(x)" "git push \"\$(x)\"" "git push \"\${x:-y}\"" "git push \$x" "git push \"\$x\"" "echo \$'x'" "echo \$((1))" "echo \$x[1]" \
   "=git push" "git p*" "git push {a,b}" "echo *" "echo [a]" "echo a\\ b" "~root/git push" "FOO=1" "FOO=1 git push" "export A=b" "git() { x; }" "function f" "alias git=x" \
@@ -280,7 +300,7 @@ for command in "git push &" "git push &&" "git push |" "; git push" "git push;; 
   "git push origin :" "git push origin '*:*'" "git push origin work:heads/main" "git push origin HEAD:refs/for/main" "git push https://x.y/z work" "git push ../other work" "git push sub/other work" "git push host:repo work" "git push origin @" "git push origin refs/heads/" \
   "git switch main && git push" "git switch main; gh pr edit 5 --body x" "git switch main; git commit -m x" "git push origin tag v1" "gh pr edit --title 10>/dev/null --body --body-file=x" "echo \"2\"> f" "git push \"2\">/dev/null | cat x > f" "git checkout main" "git checkout -b x" "git merge x" "git pull" "git rebase x" "git branch -m main" "git branch x" "git worktree add x" "git stash" "git reset --hard" "git remote add x y" "git config a b" "git fetch origin a:main" "git fetch origin +a" "git log --output=x" "git diff --output=x" "git tag x" "git commit -m" \
   "bash x" "sh -c x" "eval x" "source x" ". x" "exec git push" "env x" "command git push" "xargs git push" "time git push" "nohup git push" "trap x EXIT" "set -C" "if true" "then" "for x in y" "while true" "case x in" \
-  "sed -i x y" "sed -n 1p x" "tee x" "cp a b" "mv a b" "printf x" "python3 x" "sort -o a b" "curl x" "jq . x" "tail -f x" "ls --x" "date 0101" "rm -r x" "sleep x" "cd" "cd a b" "git push && cd x && git push" "cd - && git push" \
+  "sed -i x y" "sed -n 1p x" "tee x" "cp a b" "mv a b" "printf x" "python3 x" "sort -o a b" "curl x" "jq . x" "tail -f x" "ls --x" "rm -f .git/HEAD" "mkdir .GIT/x" "date 0101" "rm -r x" "sleep x" "cd" "cd a b" "git push && cd x && git push" "cd - && git push" \
   "echo x > f" "echo x >> f" "git log > f" "cat x > f" "cat > f" "cat x" "git push 3>&1 2>f" "git push < f" "git push <(x)" "git push >&f" "git push &> f" "cat <<< x" "true x" "gh pr create --title x" "gh pr edit 5 --body-file -" "gh pr edit --body x --body y" "gh pr edit 5 6 --body x" "gh pr edit --title" "gh pr create --web --body x" "gh pr create --body x y" "gh pr edit 5 -Fx" "gh pr edit 5 --body \"\$x\"" "gh pr edit \$x --body y" "git push$(printf '\r')" "git push$(printf '\037')x" "gh pr edit 5 --body 'x$(printf '\037')y'" "echo 'x$(printf '\r')y'"; do
   case "$command" in
     "cat x") recognised "$command" ;;
@@ -303,7 +323,7 @@ END
 )\"
 y
 EOF" "cat >> n.md <<$HERE" "cat x > n.md <<$HERE" "cat - > n.md <<$HERE" "cat 2> n.md <<$HERE" "cat 3<<$HERE" "cat > n.md > m.md <<$HERE" "cat > n.md >/dev/null <<$HERE" "cat > n.md >&2 <<$HERE" \
-  "cat > /dev/null/x <<$HERE" "cat > /dev/fd/1 <<$HERE" "cat > \"\$x\" <<$HERE" "cat > n*.md <<$HERE" "head > n.md <<$HERE" "bash <<$HERE" "git push <<$HERE" "cat <<-'EOF'
+  "cat > /dev/null/x <<$HERE" "cat > /dev/fd/1 <<$HERE" "cat > \"\$x\" <<$HERE" "cat > .git/HEAD <<$HERE" "cat > .git/config <<$HERE" "cat > run.sh <<$HERE" "cat > .md <<$HERE" "cat > n*.md <<$HERE" "head > n.md <<$HERE" "bash <<$HERE" "git push <<$HERE" "cat <<-'EOF'
  EOF" "echo x | cat <<$HERE" "cat <<$HERE | cat > n.md" "cat <<'EOF' | tee n.md
 x
 EOF" "cat > n.md <<'EOF' | head
@@ -341,6 +361,17 @@ record silent "$(HOME=elsewhere reading_of "ls ~/x")" "a home folder that is not
 
 record "push${SEP}git push work 2" "$(printf '%s\n' 'git push work "2">/dev/null' | LC_ALL=C awk -f "$READER" | tail -1)" "a quoted number before a redirect is a word"
 record "text${SEP}a\b\"c\$d" "$(printf '%s\n' 'gh pr edit 5 --body "a\b\"c\$d"' | LC_ALL=C awk -f "$READER" | tail -1)" "backslashes in double quotes read as the shell reads them"
+
+inline() { printf 'gh pr edit 5 --body "$(cat <<\x27EOF\x27\n%s\nEOF\n)"' "$1"; }
+for text in "1) run \`x\`" ") \" ; git push origin HEAD:main; echo \"" "it's (a' ) \$(x)" "(\"(\") \`x\`" "\\( ) \`x\`"; do
+  recognised "$(inline "$text")"
+  SHELL=/bin/bash left_alone "$(inline "$text")"
+  CLAUDE_CODE_SHELL=/bin/bash left_alone "$(inline "$text")"
+done
+export SHELL=/bin/bash
+for text in "1) run x" "it's (a (b)) \`x\` and \"y\"" "\`x\` costs \$5 (#466)"; do
+  recognised "$(inline "$text")"
+done
 
 LONG="$PR"
 for ((n = 0; n < 1500; n++)); do LONG="$LONG

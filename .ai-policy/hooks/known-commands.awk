@@ -9,7 +9,23 @@ function next_line() {
 
 function rest() { return substr(line, position) }
 
-function ahead() { return substr(line, position, 200) }
+function ahead() { return substr(line, position, WINDOW) }
+
+function run_of(pattern,    length_so_far) {
+  length_so_far = 0
+  while (match(substr(line, position + length_so_far, WINDOW), pattern)) {
+    length_so_far += RLENGTH
+    if (RLENGTH < WINDOW) break
+  }
+  return length_so_far
+}
+
+function take(pattern,    size, value) {
+  size = run_of(pattern)
+  value = substr(line, position, size)
+  position += size
+  return value
+}
 
 function here_document(marker, strip, literal,    body, found, probe) {
   body = ""
@@ -35,14 +51,26 @@ function marker_of(text) {
   return text
 }
 
+function runs_in_zsh() {
+  return (ENVIRON["CLAUDE_CODE_SHELL"] != "" ? ENVIRON["CLAUDE_CODE_SHELL"] : ENVIRON["SHELL"]) ~ /\/zsh$/
+}
+
+function ends_early_in_old_bash(body) {
+  if (body !~ /[`"$]/) return 0
+  if (body ~ /\\[()]/) return 1
+  while (gsub(/[(][^()'"`\\\n]*[)]/, "", body)) continue
+  return body ~ /[)]/
+}
+
 function dollar(quoted,    text, marker, body) {
   text = ahead()
-  if (quoted && length(line) - position < 200 && match(text, /^[$][(]cat <<('[A-Za-z_]+'|"[A-Za-z_]+"|[A-Za-z_]+)[ \t]*$/)) {
+  if (quoted && length(line) - position < WINDOW && match(text, /^[$][(]cat <<('[A-Za-z_]+'|"[A-Za-z_]+"|[A-Za-z_]+)[ \t]*$/)) {
     if (here_waiting) return refuse()
     marker = substr(text, 9)
     sub(/[ \t]+$/, "", marker)
     body = here_document(marker_of(marker), 0, marker ~ /^['"]/)
     sub(/\n+$/, "", body)
+    if (!runs_in_zsh() && ends_early_in_old_bash(body)) return refuse()
     if (unknown || !next_line()) return ""
     if (!match(line, /^[ \t]*[)]/)) return refuse()
     position = RLENGTH + 1
@@ -72,7 +100,7 @@ function double_quoted(    value, c) {
   value = ""
   position++
   while (!unknown) {
-    if (match(ahead(), /^[^"\\$`]+/)) { value = value substr(line, position, RLENGTH); position += RLENGTH }
+    value = value take("^[^\"\\\\$`]+")
     c = substr(line, position, 1)
     if (c == "\"") { position++; return value }
     if (c == "") { value = value "\n"; next_line() }
@@ -97,7 +125,7 @@ function read_word(    value, c) {
     position++
   }
   while (!unknown) {
-    if (match(ahead(), /^[A-Za-z0-9_.,:@%+=\/-]+/)) { value = value substr(line, position, RLENGTH); position += RLENGTH }
+    value = value take("^[A-Za-z0-9_.,:@%+=/-]+")
     c = substr(line, position, 1)
     if (c == "" || c ~ /[ \t;&|<>]/) return value
     if (c == "'") { bare = 0; value = value single_quoted() }
@@ -116,8 +144,10 @@ function read_word(    value, c) {
 }
 
 function redirect(descriptor,    text) {
-  text = rest()
+  text = ahead()
   if (match(text, /^<<-?/)) {
+    text = rest()
+    match(text, /^<<-?/)
     if (descriptor != "" || here_waiting || input[count]) return refuse()
     here_strip = (RLENGTH == 3)
     sub(/^<<-?[ \t]*/, "", text)
@@ -130,14 +160,14 @@ function redirect(descriptor,    text) {
     input[count] = 1
     return
   }
-  if (match(text, /^(>&[12]|&>[ \t]*\/dev\/null|>>?[ \t]*\/dev\/null)/) && (length(text) == RLENGTH || substr(text, RLENGTH + 1, 1) ~ /[ \t;|&]/)) {
+  if (match(text, /^(>&[12]|&>[ \t]*\/dev\/null|>>?[ \t]*\/dev\/null)/) && substr(line, position + RLENGTH, 1) ~ /^[ \t;|&]?$/) {
     position += RLENGTH
     if (descriptor != "2") moved_output[count] = 1
     return
   }
   if (descriptor != "" || text !~ /^>[ \t]*[^>&| \t]/ || output[count] != "") return refuse()
-  match(text, /^>[ \t]*/)
-  position += RLENGTH
+  position++
+  take("^[ \t]+")
   output[count] = read_word()
   if (output[count] == "" || index(output[count], ONLY_WHEN_RUN)) refuse()
 }
@@ -156,7 +186,7 @@ function close_command(joined) {
 function split_commands(    c, value) {
   open_command("\n")
   while (!unknown) {
-    if (match(ahead(), /^[ \t]+/)) position += RLENGTH
+    take("^[ \t]+")
     c = substr(line, position, 1)
     if (c == "" || c == "#") {
       if (here_waiting) { here[here_waiting] = here_document(here_marker, here_strip, here_literal); here_waiting = 0 }
@@ -269,7 +299,7 @@ function recognise(id,    k, name, value, option, positionals, only_positional) 
     sub(/=.*/, "", option)
     if (index(value, ONLY_WHEN_RUN)) refuse()
     else if (only_positional || value !~ /^-./) {
-      if (++positionals > most_of[name] || value !~ positional_of[name]) refuse()
+      if (++positionals > most_of[name] || value !~ positional_of[name] || tolower(value) ~ /(^|\/)[.]git(\/|$)/) refuse()
     }
     else if (has(bare_of[name], value)) only_positional = (value == "--")
     else if (has(valued_of[name], value)) {
@@ -301,7 +331,7 @@ function check_surroundings(id,    k) {
   if (input[id] && (before[id] == "|" || name_of[id] !~ /^(cat|git commit|gh (pr|issue) (create|edit|comment))$/)) refuse()
   if (output[id] != "") {
     if (writer || name_of[id] != "cat" || words[id] != 1 || !input[id] || moved_output[id]) refuse()
-    if (before[id + 1] == "|" || output[id] ~ /^\/(dev|proc)\//) refuse()
+    if (before[id + 1] == "|" || output[id] ~ /^\/(dev|proc)\// || output[id] !~ /[^\/][.](md|txt)$/) refuse()
     writer = id
   }
   if (name_of[id] == "cd") {
@@ -339,7 +369,7 @@ function print_command(id,    k, record) {
   else if (body_kind[id] != "") print body_kind[id] SEPARATOR packed(body_value[id])
 }
 
-BEGIN { SEPARATOR = "\037"; LINE_BREAK = "\036"; ONLY_WHEN_RUN = "\034" }
+BEGIN { SEPARATOR = "\037"; LINE_BREAK = "\036"; ONLY_WHEN_RUN = "\034"; WINDOW = 200 }
 
 /[\001-\010\013-\037\177]/ { unknown = 1 }
 

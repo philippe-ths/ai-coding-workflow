@@ -43,9 +43,14 @@ INPUT="$(cat)"
 TOOL_NAME="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty')"
 COMMAND="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')"
 
+READ_AS_ONE_STRING="no"
+
 deny() {
   echo "Blocked: $1" >&2
   echo "$2" >&2
+  if [ "$READ_AS_ONE_STRING" = "yes" ]; then
+    echo "If the body does meet this, another command beside it made it unreadable: run the pull request command as a command of its own." >&2
+  fi
   if [ "${3:-}" = "prose" ]; then
     echo "Invoke aiw-prompt-smith over those files, then record in the body what the pass found," >&2
     echo "even when it found nothing to change. The hook checks that it ran, not that it was good." >&2
@@ -282,6 +287,7 @@ LINE_BREAK="$(printf '\036')"
 if every_body_was_judged; then
   exit 0
 fi
+READ_AS_ONE_STRING="yes"
 
 # `gh pr edit` that does not touch the body leaves the body as it was.
 if printf '%s' "$COMMAND" | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+edit([^[:alnum:]_-]|$)'; then

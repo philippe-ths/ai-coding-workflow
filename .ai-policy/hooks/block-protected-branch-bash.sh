@@ -184,7 +184,7 @@ refuse_protected_target() {
   targets_protected_branch || return 0
   echo "Blocked: '$1' targets protected branch." >&2
   echo "The refspec writes to a protected branch even though the current branch is not one." >&2
-  if [ "$1" = "$COMMAND" ]; then
+  if [ "${2:-}" = "whole command" ]; then
     echo "If the push names another branch, text after it was read as its target: run the push as a command of its own." >&2
   fi
   echo "Open a pull request instead; merging it is the human's decision." >&2
@@ -204,21 +204,28 @@ refuse_on_protected_branch() {
 }
 
 pushes_only_tags() {
-  local target
-  if [ "$PUSH_REFSPECS" -eq 0 ]; then
-    case " $1 " in
-      *" --follow-tags "*) return 1 ;;
-      *" --tags "*) return 0 ;;
+  local token seen_remote=false tags=0
+  for token in ${1#git push}; do
+    case "$token" in
+      --follow-tags) return 1 ;;
+      --tags) tags=1; continue ;;
+      -*) continue ;;
     esac
-    return 1
-  fi
-  for target in $PUSH_TARGETS; do
-    case "$target" in refs/tags/*) continue ;; esac
-    git show-ref --verify --quiet "refs/tags/$target" || return 1
-    if git show-ref --verify --quiet "refs/heads/$target"; then
+    if [ "$seen_remote" = false ]; then
+      seen_remote=true
+      continue
+    fi
+    token="${token#+}"
+    tags=1
+    case "$token" in
+      refs/tags/*|*:refs/tags/*) continue ;;
+    esac
+    git show-ref --verify --quiet "refs/tags/$token" || return 1
+    if git show-ref --verify --quiet "refs/heads/$token"; then
       return 1
     fi
   done
+  [ "$tags" -eq 1 ]
 }
 
 judge_recognised_push() {
@@ -235,7 +242,7 @@ judge_as_one_string() {
     return 0
   fi
   parse_push_command "$1" || :
-  refuse_protected_target "$1"
+  refuse_protected_target "$1" "whole command"
   if is_delete_only_push; then
     return 0
   fi
