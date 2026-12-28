@@ -8,13 +8,13 @@ Every `### Removed` bullet must lead with the removed path as a backticked token
 
 ## 5.42.1 - 2026-12-28
 
-A correct push or pull request command goes through first time. Two hooks read a command as one string, so they took `--base main` on a later command for the push target, a `;` for part of a file name, and a multi-line body for a missing one.
+An ordinary command that pushes, or opens or edits a pull request, is no longer refused for what stands beside it. The two hooks read a command as one string, so they took `--base main` on a later command for the push target, a `;` for part of a file name, and a multi-line body for a missing one.
 
 ### Fixed
 
-- `.ai-policy/hooks/shell-commands.awk`: new; splits a shell command into its simple commands, following quotes, separators, redirects, substitutions, here-documents and variables set once to a literal, and marks any text known only when the command runs ([#466]).
-- `.ai-policy/hooks/check-pr-verification.sh`: judges each `gh pr create` or `gh pr edit` on its own body, including a multi-line one, one the same command writes with a `cat` here-document, and one at a path that starts with a variable the command sets to a literal ([#466]). It allows a command on this reading only when nothing in it is uncertain, and otherwise decides as before. A lacking body no longer passes because a later command names a good one. A refusal quotes at most 300 characters of the command.
-- `.ai-policy/hooks/block-protected-branch-bash.sh`: judges each push on its own arguments, and refuses a push that follows a switch to a protected branch ([#466]). A push to a protected branch no longer passes because it is quoted, followed by a `;`, or followed by a command with a tag flag.
+- `.ai-policy/hooks/known-commands.awk`: new; reads a command only when every part of it is a listed command with listed options and plain values, and says nothing about any other ([#466]). Add a command or option to its list only when it cannot rewrite a pull request body file, move to another branch, or run another command.
+- `.ai-policy/hooks/check-pr-verification.sh`: when that reader recognises the whole command, judges each `gh pr create` and `gh pr edit` on its own body, including a multi-line one, one on standard input, and one the same command writes with a `cat` here-document ([#466]). Any other command is decided as before.
+- `.ai-policy/hooks/block-protected-branch-bash.sh`: when that reader recognises the whole command, judges each push on its own arguments, so text in a later command is not taken for a branch and a push to a protected branch does not pass because it is quoted or followed by a `;` ([#466]). Any other command is decided as before.
 
 [#466]: https://github.com/philippe-ths/ai-coding-workflow/issues/466
 
