@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+case "${1:-none}" in
+  *[!0]*) exit 0 ;;
+esac
+
+MAIN="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+PROVISION="$MAIN/.ai-policy/scripts/provision-worktree.sh"
+[ -n "$MAIN" ] && [ -x "$PROVISION" ] && "$PROVISION" "$PWD"
+exit 0

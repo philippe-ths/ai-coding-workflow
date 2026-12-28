@@ -55,6 +55,7 @@ EXCLUDE="$GITDIR/info/exclude"
 # Each entry is "marker|prefix". To cover another tool, add its entry here.
 MANAGED_BLOCKS=(
   "# claude-code-runtime|**/.claude/"
+  "# ai-workflow-installer|.worktreeinclude"
 )
 
 N=0

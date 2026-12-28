@@ -112,6 +112,14 @@ Using `core.hooksPath` instead of copying hooks into `.git/hooks/` means the hoo
 `.githooks/` is committed to the repository, which means every clone gets the same enforcement.
 `install-hooks.sh` configures Git to use this directory via `core.hooksPath`.
 
+### post-checkout hook
+
+In a target the policy layer is gitignored, so a new worktree would start without it and every hook there would fail open.
+Two routes cover the two ways a worktree is made, from one list, the installer's block in `.worktreeinclude`.
+Git runs `post-checkout` from the main checkout on `git worktree add`, and the hook calls `provision-worktree.sh`.
+Claude Code's own worktree feature does not trigger that hook but copies what `.worktreeinclude` lists.
+Files are copied rather than linked, because a trailing-slash ignore pattern does not match a symlink and a shared state file would carry one tree's validation pass to another ([#464]).
+
 ### pre-commit hook
 
 The pre-commit hook runs three checks in order:
@@ -203,3 +211,4 @@ These effectively bypass all other restrictions since any command can be run thr
 The current approach permits specific runners (`npm run`, `npx`, `pytest`, `make`) instead, preserving the principle that each permission is intentional and auditable.
 
 [#453]: https://github.com/philippe-ths/ai-coding-workflow/issues/453
+[#464]: https://github.com/philippe-ths/ai-coding-workflow/issues/464

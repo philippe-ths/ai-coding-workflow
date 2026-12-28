@@ -138,8 +138,9 @@ for TOOL in $TOOLS; do
     || { cp "$wf_backup" "$TARGET/ai-workflow.md"; rm -f "$wf_backup"; echo "error: re-copy step failed" >&2; exit 1; }
 done
 rm -f "$wf_backup"
-seeded_notes="$(printf '%s\n' "$install_out" | grep -E 'added new setting|did not add setting' | awk '!seen[$0]++' || true)"
-if [ -n "$seeded_notes" ]; then printf '%s\n' "$seeded_notes"; else echo "Seeded files: the target already has every setting the source declares."; fi
+seeded_notes="$(printf '%s\n' "$install_out" | grep -E 'added new setting|did not add setting|^note: ' | awk '!seen[$0]++' || true)"
+[ -z "$seeded_notes" ] || printf '%s\n' "$seeded_notes"
+grep -Eq 'added new setting|did not add setting' <<< "$seeded_notes" || echo "Seeded files: the target already has every setting the source declares."
 
 # Drop paths from the installer-managed .gitignore block (the block is a union,
 # so a path that left the product would otherwise linger forever). Nothing

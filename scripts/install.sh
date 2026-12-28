@@ -131,6 +131,8 @@ copy_tracked() {
     mkdir -p "$TARGET/$(dirname "$f")"
     if is_seeded "$f" && [ -e "$TARGET/$f" ]; then
       merge_seeded "$f"
+    elif [ "$f" = ".githooks/post-checkout" ] && [ -e "$TARGET/$f" ] && ! grep -q 'provision-worktree\.sh' "$TARGET/$f"; then
+      echo "note: $f is the repository's own, so it was kept; have it run .ai-policy/scripts/provision-worktree.sh so new worktrees get the workflow files."
     else
       cp "$SOURCE/$f" "$TARGET/$f"
     fi
@@ -154,8 +156,9 @@ copy_tracked() {
 #     literal delimiter in a path or an existing line cannot mis-split;
 #   * entries are compared AND re-emitted normalised, so an indented "  .claude/"
 #     cannot shadow the real ".claude/" while git ignores nothing.
-write_gitignore_block() {
-  local gi="$TARGET/.gitignore"
+write_managed_block() {
+  local gi="$1"
+  shift
   local begin="# >>> ai-workflow (vendored, managed by installer) >>>"
   local end="# <<< ai-workflow <<<"
   touch "$gi"
@@ -217,6 +220,24 @@ write_gitignore_block() {
     return 1
   fi
 }
+
+shipped_entries() {
+  git -C "$SOURCE" ls-files -- "$1" | awk -F/ '
+    $2 == "state" { print; next }
+    NF > 2 { if (!($2 in seen)) print $1 "/" $2 "/"; seen[$2] = 1; next }
+    { print }
+  '
+}
+
+hide_worktree_list() {
+  local exclude
+  git -C "$TARGET" ls-files --error-unmatch -- .worktreeinclude >/dev/null 2>&1 && return 0
+  git -C "$TARGET" check-ignore -q .worktreeinclude && return 0
+  exclude="$(cd "$TARGET" && cd "$(git rev-parse --git-common-dir)" && pwd)/info/exclude"
+  mkdir -p "$(dirname "$exclude")"
+  printf '\n%s\n%s\n' "# ai-workflow-installer" ".worktreeinclude" >> "$exclude"
+}
+
 product_paths=()
 while IFS= read -r p; do [ -n "$p" ] && product_paths+=("$p"); done < <(
   jq -r --arg t "$TOOL" '[.profiles.full.shared[], .profiles.full.tools[$t][]] | .[]' "$MANIFEST"
@@ -226,16 +247,28 @@ for p in "${product_paths[@]}"; do
 done
 ignore_paths=("${product_paths[@]}")
 
+folders_with_runtime_files=" .ai-policy/ .claude/ "
+worktree_paths=()
+for p in "${product_paths[@]}"; do
+  case "$folders_with_runtime_files" in
+    *" $p "*) while IFS= read -r entry; do worktree_paths+=("$entry"); done < <(shipped_entries "$p") ;;
+    *) worktree_paths+=("$p") ;;
+  esac
+done
+
 # Install git hooks in the target.
 ( cd "$TARGET" \
     && git config core.hooksPath .githooks \
     && chmod +x .githooks/* 2>/dev/null \
     && chmod +x .ai-policy/scripts/*.sh 2>/dev/null ) || true
 
-write_gitignore_block "${ignore_paths[@]}"
+write_managed_block "$TARGET/.gitignore" "${ignore_paths[@]}"
+
+write_managed_block "$TARGET/.worktreeinclude" "${worktree_paths[@]}"
+hide_worktree_list
 
 echo "Installed AI workflow (tool: $TOOL) into $TARGET"
-echo "Vendored files recorded in $TARGET/.gitignore"
+echo "Vendored files recorded in $TARGET/.gitignore, and listed for new worktrees in $TARGET/.worktreeinclude"
 echo "Git hooks installed (core.hooksPath = .githooks)"
 echo "Next: author project-context.md in the target via the aiw-project-context-management skill."
 echo "Then: invoke the aiw-init skill in the target to scaffold its project-checks.md."

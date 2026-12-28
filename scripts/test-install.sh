@@ -270,6 +270,47 @@ if git -C "$T" check-ignore -q .claude/settings.json; then ok "git ignores .clau
 one_block "$T"
 no_untracked_vendored "$T" codex claude
 
+same_tree() { diff -r -x state "$1/$3" "$2/$3" >/dev/null 2>&1; }
+tree_clean() { [ -z "$(git -C "$1" status --porcelain)" ]; }
+expect() { local label="$1"; shift; if "$@"; then ok "$label"; else bad "$label"; fi; }
+
+echo "a new worktree of a target carries the workflow (claude and codex):"
+T="$(new_target worktree-carry)"
+"$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude >/dev/null 2>&1 || bad "claude install exited non-zero"
+"$INSTALL" --source "$ROOT_DIR" --target "$T" --tool codex >/dev/null 2>&1 || bad "codex install exited non-zero"
+( cd "$T" && git checkout -q -b work && git add -A && git commit -qm install ) || bad "commit in the target failed"
+expect "target is clean after install" tree_clean "$T"
+expect "the copy list is not committed" test -z "$(git -C "$T" ls-files .worktreeinclude)"
+echo passed > "$T/.ai-policy/state/validation.status"
+echo '{}' > "$T/.claude/settings.local.json"
+( cd "$T" && git worktree add -q "$SANDBOX/carried" -b carried ) >/dev/null 2>&1
+for p in ai-workflow.md CLAUDE.md AGENTS.md .ai-policy .githooks .claude/settings.json .claude/skills .codex .agents; do
+  expect "worktree has the target's $p" same_tree "$T" "$SANDBOX/carried" "$p"
+done
+expect "worktree is clean" tree_clean "$SANDBOX/carried"
+expect "recorded validation pass not carried" test ! -e "$SANDBOX/carried/.ai-policy/state/validation.status"
+expect "local settings not carried" test ! -e "$SANDBOX/carried/.claude/settings.local.json"
+( cd "$SANDBOX/carried" && echo '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' | bash .ai-policy/hooks/block-pr-merge.sh ) >/dev/null 2>&1
+expect "the merge block runs in the worktree" test $? -eq 2
+
+echo "re-installing changes nothing in the copy list or the local exclude file:"
+before="$(cat "$T/.worktreeinclude" "$T/.git/info/exclude")"
+"$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude >/dev/null 2>&1
+expect "both unchanged" test "$before" = "$(cat "$T/.worktreeinclude" "$T/.git/info/exclude")"
+
+echo "a repository's own copy list and post-checkout hook survive:"
+T="$(new_target own-worktree-files)"
+printf '.env\n' > "$T/.worktreeinclude"
+( cd "$T" && git add -A && git commit -qm own )
+mkdir -p "$T/.githooks"
+echo own > "$T/.githooks/post-checkout"
+out="$("$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude 2>/dev/null)"
+expect "own list line kept" grep -qxF .env "$T/.worktreeinclude"
+expect "workflow paths added to it" grep -qxF .ai-policy/hooks/ "$T/.worktreeinclude"
+expect "a tracked list is not hidden" test -z "$(git -C "$T" check-ignore --no-index .worktreeinclude)"
+expect "own hook kept" grep -qxF own "$T/.githooks/post-checkout"
+expect "and named to the operator" grep -q "note: .githooks/post-checkout" <<< "$out"
+
 echo
 echo "Results: $pass passed, $fail failed."
 [ "$fail" -eq 0 ]
