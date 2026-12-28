@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+SHIPPED_BY="ai-workflow installer"
 case "${1:-none}" in
   *[!0]*) exit 0 ;;
 esac

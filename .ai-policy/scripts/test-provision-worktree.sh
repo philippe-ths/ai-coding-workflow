@@ -40,7 +40,7 @@ echo workflow > ai-workflow.md
 echo secret > .env
 printf '%s\n' .env \
   "# >>> ai-workflow (vendored, managed by installer) >>>" \
-  ai-workflow.md .ai-policy/hooks/ .ai-policy/scripts/ .githooks/ .claude/settings.json .claude/skills/ \
+  /ai-workflow.md /.ai-policy/hooks/ /.ai-policy/scripts/ /.githooks/ /.claude/settings.json /.claude/skills/ \
   "# <<< ai-workflow <<<" > .worktreeinclude
 
 echo "a worktree made by git gets the workflow files:"
@@ -79,6 +79,21 @@ bash "$MAIN/.ai-policy/scripts/provision-worktree.sh" "$SANDBOX/d" >/dev/null 2>
 check "linked folder left as a link" test -L "$SANDBOX/d/.ai-policy"
 check "files beside a linked folder still copied" test -f "$SANDBOX/d/.claude/settings.json"
 
+echo "a branch that commits a link where a workflow folder goes:"
+mkdir "$SANDBOX/outside"
+git checkout -q -b linked
+printf '%s\n' .ai-policy .githooks/ .worktreeinclude .env ai-workflow.md .claude/worktrees/ > .gitignore
+mv .claude "$SANDBOX/claude-aside"
+ln -s "$SANDBOX/outside" .claude
+git add .gitignore .claude
+git commit -qm linked
+git checkout -q main
+rm -rf .claude
+mv "$SANDBOX/claude-aside" .claude
+git worktree add -q "$SANDBOX/i" linked >/dev/null 2>&1
+check "nothing written through the link" test -z "$(ls -A "$SANDBOX/outside")"
+check "the other files still copied" test -x "$SANDBOX/i/.githooks/post-checkout"
+
 echo "a branch that does not ignore a path:"
 git checkout -q -b unignored
 printf '%s\n' .ai-policy/ .githooks/ .worktreeinclude .env ai-workflow.md .claude/worktrees/ .claude/settings.local.json > .gitignore
@@ -88,6 +103,13 @@ out="$(git worktree add -q "$SANDBOX/e" unignored 2>&1)"
 check "unignored file not left as clutter" absent "$SANDBOX/e/.claude/settings.json"
 check "worktree is clean" is_clean "$SANDBOX/e"
 check "the gap is named" grep -q '.claude/settings.json' <<< "$out"
+check "in one line" test "$(grep -c 'not copied' <<< "$out")" -eq 1
+
+echo "a git environment left over from another repository:"
+git init -q "$SANDBOX/other"
+rm "$SANDBOX/c/ai-workflow.md"
+GIT_DIR="$SANDBOX/other/.git" bash "$MAIN/.ai-policy/scripts/provision-worktree.sh" "$SANDBOX/c" >/dev/null 2>&1
+check "is ignored" holds "$SANDBOX/c/ai-workflow.md" workflow
 
 echo "never in the way:"
 echo changed > "$MAIN/.ai-policy/hooks/later.sh"
@@ -95,6 +117,7 @@ git -C "$SANDBOX/b" checkout -q -b switched >/dev/null 2>&1
 check "a branch switch copies nothing" absent "$SANDBOX/b/.ai-policy/hooks/later.sh"
 mv .worktreeinclude list.off
 check "no list: worktree still made" git worktree add -q --detach "$SANDBOX/f"
+check "no list: the script itself succeeds" bash .ai-policy/scripts/provision-worktree.sh "$SANDBOX/f"
 mv list.off .worktreeinclude
 mv .ai-policy/scripts/provision-worktree.sh script.off
 check "no script: worktree still made" git worktree add -q --detach "$SANDBOX/g"

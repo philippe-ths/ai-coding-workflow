@@ -123,6 +123,8 @@ merge_seeded() {
   printf '%s' "$add" >> "$dst"
 }
 
+worktree_hook_line='"$(git worktree list --porcelain | sed -n "1s/^worktree //p")/.ai-policy/scripts/provision-worktree.sh" "$PWD" || true'
+
 # Copy every git-tracked file under a product path, preserving structure.
 copy_tracked() {
   local pathspec="${1%/}" f
@@ -131,8 +133,9 @@ copy_tracked() {
     mkdir -p "$TARGET/$(dirname "$f")"
     if is_seeded "$f" && [ -e "$TARGET/$f" ]; then
       merge_seeded "$f"
-    elif [ "$f" = ".githooks/post-checkout" ] && [ -e "$TARGET/$f" ] && ! grep -q 'provision-worktree\.sh' "$TARGET/$f"; then
-      echo "note: $f is the repository's own, so it was kept; have it run .ai-policy/scripts/provision-worktree.sh so new worktrees get the workflow files."
+    elif [ "$f" = ".githooks/post-checkout" ] && [ -e "$TARGET/$f" ] && ! grep -Fxq 'SHIPPED_BY="ai-workflow installer"' "$TARGET/$f"; then
+      grep -q 'provision-worktree\.sh' "$TARGET/$f" \
+        || printf '%s\n' "note: $f is the repository's own, so it was kept. For new worktrees to get the workflow files, add this line to it: $worktree_hook_line"
     else
       cp "$SOURCE/$f" "$TARGET/$f"
     fi
@@ -264,7 +267,7 @@ done
 
 write_managed_block "$TARGET/.gitignore" "${ignore_paths[@]}"
 
-write_managed_block "$TARGET/.worktreeinclude" "${worktree_paths[@]}"
+write_managed_block "$TARGET/.worktreeinclude" "${worktree_paths[@]/#//}"
 hide_worktree_list
 
 echo "Installed AI workflow (tool: $TOOL) into $TARGET"

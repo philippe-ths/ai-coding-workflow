@@ -12,12 +12,12 @@ A new git worktree of a target starts with the same checks as its main checkout.
 
 ### Added
 
-- `.githooks/post-checkout` and `.ai-policy/scripts/provision-worktree.sh`: a worktree made with `git worktree add` gets the workflow files its main checkout has and it lacks ([#464]). Nothing already there is overwritten, the recorded validation pass and local settings stay behind, a path the branch does not ignore is named rather than copied, and a failure never stops the worktree being made. Run the script by hand with a worktree's path to repair an existing one.
+- `.githooks/post-checkout` and `.ai-policy/scripts/provision-worktree.sh`: a worktree made with `git worktree add` gets the workflow files its main checkout has and it lacks ([#464]). Nothing already there is overwritten, the recorded validation pass and local settings stay behind, files the branch does not ignore are counted in a warning rather than copied, and a failure never stops the worktree being made. Run the script by hand with a worktree's path to repair an existing one.
 - `scripts/install.sh`: writes a managed block of the installed paths to the target's `.worktreeinclude`, which Claude Code reads when it makes a worktree itself, since it does not run the git hook. The file is hidden through `.git/info/exclude`, so no target gains an uncommitted change, unless the target already tracks its own.
 
 ### Changed
 
-- `scripts/install.sh`: keeps a target's own `.githooks/post-checkout` and says so, and `scripts/update.sh` passes that note on.
+- `scripts/install.sh`: keeps a target's own `.githooks/post-checkout` and gives the line that wires it in, and `scripts/update.sh` passes that note on.
 - `.ai-policy/hooks/check-hidden-clutter.sh`: does not count the installer's own exclude entry.
 
 [#464]: https://github.com/philippe-ths/ai-coding-workflow/issues/464
