@@ -6,6 +6,24 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.42.1 - 2026-12-28
+
+More correct commands that push, or open or edit a pull request, go through with other commands beside them. The two hooks read a command as one string, so they took `--base main` on a later command for the push target, a `;` for part of a file name, and a multi-line body for a missing one.
+
+### Fixed
+
+- `.ai-policy/hooks/known-commands.awk`: new; reads a command only when every part of it is a listed command with listed options and plain values, and says nothing about any other ([#466]). Add a command or option to its list only when it cannot rewrite a pull request body file, move to another branch, or run another command.
+- `.ai-policy/hooks/check-pr-verification.sh`: when that reader recognises the whole command, judges each `gh pr create` and `gh pr edit` on its own body, including a multi-line one, one on standard input, and one the same command writes with a `cat` here-document ([#466]). Where that file already exists, both the old and the new text must pass, since the write can fail. A body in `"$(cat <<'EOF' ...)"` is read only where the shell is `zsh`, since `bash` 3.2 can run text inside one. Any other command is decided as before.
+- `.ai-policy/hooks/block-protected-branch-bash.sh`: when that reader recognises the whole command, judges each push on its own arguments, so text in a later command is not taken for a branch, and a push to a protected branch does not pass because it is quoted, followed by a `;`, or names a tag as well ([#466]). Any other command is decided as before.
+- Both hooks: when a command is not recognised, a refusal over the body or the push target adds that the rest of the command may be the cause, and to run the push or the pull request command on its own ([#466]).
+
+### Changed
+
+- `.ai-policy/hooks/block-protected-branch-bash.sh`: standing on a protected branch, a push that names another branch beside a tag is refused, as a push of that branch alone already was ([#466]).
+- `.ai-policy/hooks/check-pr-verification.sh`: a recognised command that only mentions `gh pr create` or `gh pr edit` in its text is no longer refused ([#466]).
+
+[#466]: https://github.com/philippe-ths/ai-coding-workflow/issues/466
+
 ## 5.42.0 - 2026-12-28
 
 A new git worktree of a target starts with the same checks as its main checkout. The installed files are gitignored there, so until now a worktree began without them, and every agent hook and git hook in it silently did nothing.

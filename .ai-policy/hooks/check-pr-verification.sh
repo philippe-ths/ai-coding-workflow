@@ -34,13 +34,6 @@ set -eu
 # thought of as a prompt. A file an agent reads because prose tells it to is
 # outside what a path rule can see; aiw-prompt-smith's Layer question covers
 # that at plan time.
-#
-# Like block-pr-merge.sh, this matches the command string rather than parsing
-# the shell, so a command that merely quotes the pull-request-creating form —
-# writing this file, say — is blocked too. That is the deliberate trade the
-# other hooks in this directory make: knowing what is inside a heredoc means
-# parsing shell, and a guard that parses shell is a guard with holes in it.
-# Author such content with a file-writing tool rather than a shell heredoc.
 
 # shellcheck source=lib-agent-read-paths.sh
 . "$(dirname "$0")/lib-agent-read-paths.sh"
@@ -50,9 +43,14 @@ INPUT="$(cat)"
 TOOL_NAME="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty')"
 COMMAND="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')"
 
+READ_AS_ONE_STRING="no"
+
 deny() {
   echo "Blocked: $1" >&2
   echo "$2" >&2
+  if [ "$READ_AS_ONE_STRING" = "yes" ]; then
+    echo "If the body does meet this, another command beside it made it unreadable: run the pull request command as a command of its own." >&2
+  fi
   if [ "${3:-}" = "prose" ]; then
     echo "Invoke aiw-prompt-smith over those files, then record in the body what the pass found," >&2
     echo "even when it found nothing to change. The hook checks that it ran, not that it was good." >&2
@@ -256,6 +254,41 @@ printf '%s' "$COMMAND" \
   | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+(create|edit)([^[:alnum:]_-]|$)' \
   || exit 0
 
+shown() { printf '%s' "$COMMAND" | head -c 300; }
+
+unpacked() { printf '%s' "$1" | tr "$LINE_BREAK" '\n'; }
+
+plain_file() { [ -f "$1" ] && [ -r "$1" ]; }
+
+every_body_was_judged() {
+  local reading kind value text
+  reading="$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -f "$(dirname "$0")/known-commands.awk" 2>/dev/null)" || return 1
+  [ "${reading%%[!a-z]*}" = "known" ] || return 1
+  while IFS="$SEPARATOR" read -r kind value text; do
+    case "$kind" in
+      text) check_body "$(unpacked "$value")" "'$(shown)'" ;;
+      file)
+        plain_file "$value" || return 1
+        check_body "$(cat "$value")" "'$(shown)'"
+        ;;
+      written)
+        if [ -e "$value" ] || [ -L "$value" ]; then
+          plain_file "$value" || return 1
+          check_body "$(cat "$value")" "the body already in '$value', which is what gets published if this command fails to replace it. Write the new body in a step of its own."
+        fi
+        check_body "$(unpacked "$text")" "'$(shown)'"
+        ;;
+    esac
+  done <<<"$reading"
+}
+
+SEPARATOR="$(printf '\037')"
+LINE_BREAK="$(printf '\036')"
+if every_body_was_judged; then
+  exit 0
+fi
+READ_AS_ONE_STRING="yes"
+
 # `gh pr edit` that does not touch the body leaves the body as it was.
 if printf '%s' "$COMMAND" | grep -Eq '(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+edit([^[:alnum:]_-]|$)'; then
   printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body|--body-file|-b|-F)([[:space:]=]|$)' || exit 0
@@ -269,12 +302,6 @@ if printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body-file|-F)([[:space:]
   BODY_PATH="$(printf '%s' "$COMMAND" \
     | sed -nE 's/.*(^|[[:space:]])(--body-file|-F)[[:space:]=]+("([^"]*)"|'"'"'([^'"'"']*)'"'"'|([^[:space:]]+)).*/\4\5\6/p' \
     | head -1)"
-  # This hook runs before the command does, so it sees the path as written.
-  # Two shapes it cannot resolve, both of which look like a working command:
-  # a path built from a shell variable, which is not in this hook's
-  # environment, and a path to a file the same command is about to create with
-  # a heredoc. Both are named explicitly, because "could not read the file" is
-  # a useless thing to tell someone whose command was about to work.
   case "$BODY_PATH" in
     "~"/*) BODY_PATH="$HOME/${BODY_PATH#\~/}" ;;
   esac
@@ -282,7 +309,7 @@ if printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body-file|-F)([[:space:]
     deny "'$COMMAND'" "The body file path is built from a shell variable, which this hook cannot expand. Pass a literal path."
   fi
   if [ -z "$BODY_PATH" ] || [ ! -r "$BODY_PATH" ]; then
-    deny "'$COMMAND'" "The body file does not exist yet. Write it in one step and open the pull request in the next, so the justification can be read before it is published."
+    deny "'$COMMAND'" "No body file could be read at '$BODY_PATH'. Write the body in one step, then run the pull request command as a command of its own in the next, so the justification can be read before it is published."
   fi
   BODY="$(cat "$BODY_PATH")"
   READ_IT="yes"

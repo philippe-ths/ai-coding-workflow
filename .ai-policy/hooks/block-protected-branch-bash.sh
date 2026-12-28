@@ -84,10 +84,6 @@ is_tag_push() {
   return 1
 }
 
-if is_tag_push "$COMMAND"; then
-  exit 0
-fi
-
 # One parse, two questions: what does this command write to, and is it only
 # deleting? Both are read from the same tokens so they cannot drift apart or
 # reach different conclusions about the same command.
@@ -155,10 +151,6 @@ parse_push_command() {
   return 0
 }
 
-# Non-push commands leave the counts at zero, so both questions below answer no
-# and the command falls through to the current-branch rule, as it should.
-parse_push_command "$COMMAND" || :
-
 # Does an explicit refspec name a protected branch as its target?
 # `git push origin HEAD:main` writes to a protected branch while the current
 # branch is unprotected, so the current-branch check below cannot see it.
@@ -175,13 +167,6 @@ targets_protected_branch() {
   return 1
 }
 
-if targets_protected_branch; then
-  echo "Blocked: '$COMMAND' targets protected branch." >&2
-  echo "The refspec writes to a protected branch even though the current branch is not one." >&2
-  echo "Open a pull request instead; merging it is the human's decision." >&2
-  exit 2
-fi
-
 # Does the command only delete refs? A deletion writes to no branch's contents,
 # so the current-branch rule below does not apply to it. A deletion naming a
 # protected branch was already rejected above, so what reaches here removes
@@ -195,18 +180,91 @@ is_delete_only_push() {
   [ "$PUSH_REFSPECS" -gt 0 ] && [ "$PUSH_DELETIONS" -eq "$PUSH_REFSPECS" ]
 }
 
-if is_delete_only_push; then
-  exit 0
-fi
-
-CURRENT_BRANCH="$("$ROOT_DIR/.ai-policy/scripts/current-branch.sh")"
-
-for protected in $PROTECTED_BRANCHES; do
-  if [ "$CURRENT_BRANCH" = "$protected" ]; then
-    echo "Blocked: '$COMMAND' on protected branch '$CURRENT_BRANCH'." >&2
-    echo "Create or switch to an issue-scoped branch before continuing." >&2
-    exit 2
+refuse_protected_target() {
+  targets_protected_branch || return 0
+  echo "Blocked: '$1' targets protected branch." >&2
+  echo "The refspec writes to a protected branch even though the current branch is not one." >&2
+  if [ "${2:-}" = "whole command" ]; then
+    echo "If the push names another branch, text after it was read as its target: run the push as a command of its own." >&2
   fi
-done
+  echo "Open a pull request instead; merging it is the human's decision." >&2
+  exit 2
+}
+
+refuse_on_protected_branch() {
+  local current protected
+  current="$("$ROOT_DIR/.ai-policy/scripts/current-branch.sh")"
+  for protected in $PROTECTED_BRANCHES; do
+    if [ "$current" = "$protected" ]; then
+      echo "Blocked: '$1' on protected branch '$current'." >&2
+      echo "Create or switch to an issue-scoped branch before continuing." >&2
+      exit 2
+    fi
+  done
+}
+
+writes_no_branch() {
+  local token seen_remote=false named=0
+  for token in ${1#git push}; do
+    case "$token" in
+      --tags) named=1; continue ;;
+      -*) continue ;;
+    esac
+    if [ "$seen_remote" = false ]; then
+      seen_remote=true
+      continue
+    fi
+    token="${token#+}"
+    named=1
+    case "$token" in
+      :?*|refs/tags/*|*:refs/tags/*) continue ;;
+    esac
+    git show-ref --verify --quiet "refs/tags/$token" || return 1
+    if git show-ref --verify --quiet "refs/heads/$token"; then
+      return 1
+    fi
+  done
+  [ "$named" -eq 1 ]
+}
+
+judge_recognised_push() {
+  parse_push_command "$1"
+  refuse_protected_target "$1"
+  if writes_no_branch "$1" || is_delete_only_push; then
+    return 0
+  fi
+  refuse_on_protected_branch "$1"
+}
+
+judge_as_one_string() {
+  if is_tag_push "$1"; then
+    return 0
+  fi
+  parse_push_command "$1" || :
+  refuse_protected_target "$1" "whole command"
+  if is_delete_only_push; then
+    return 0
+  fi
+  refuse_on_protected_branch "$1"
+}
+
+SEPARATOR="$(printf '\037')"
+READING=""
+case "$COMMAND" in
+  git\ push*) READING="$(printf '%s\n' "$COMMAND" | LC_ALL=C awk -f "$ROOT_DIR/.ai-policy/hooks/known-commands.awk" 2>/dev/null)" || READING="" ;;
+esac
+
+RECOGNISED="no"
+while IFS="$SEPARATOR" read -r KIND STEP; do
+  case "$KIND" in
+    known) RECOGNISED="yes" ;;
+    push) judge_recognised_push "$STEP" ;;
+    commit) refuse_on_protected_branch "$STEP" ;;
+  esac
+done < <(printf '%s\n' "$READING")
+
+if [ "$RECOGNISED" = "no" ]; then
+  judge_as_one_string "$COMMAND"
+fi
 
 exit 0
