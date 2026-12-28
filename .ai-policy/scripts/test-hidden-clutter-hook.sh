@@ -138,6 +138,10 @@ write_managed() {
 R="$SANDBOX/managed-only"; init_repo "$R"; write_exclude "$R" 0; write_managed "$R"
 assert_silent "managed block alone, 10 lines over threshold 5 -> silent" "$(run_hook "$R" 5)"
 
+R="$SANDBOX/managed-installer"; init_repo "$R"; write_exclude "$R" 4
+printf '\n# ai-workflow-installer\n.worktreeinclude\n' >> "$R/.git/info/exclude"
+assert_silent "installer's own entry beside 4 user entries -> silent" "$(run_hook "$R" 5)"
+
 # 12. Real layout: header, a user entry, then the managed block to EOF -> still silent.
 R="$SANDBOX/managed-user-before"; init_repo "$R"; write_exclude "$R" 0
 echo ".DS_Store" >> "$R/.git/info/exclude"; write_managed "$R"

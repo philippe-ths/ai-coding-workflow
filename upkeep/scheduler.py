@@ -778,12 +778,11 @@ def ignored_copy(repo):
 
 
 def aiw_paths(repo):
-    """.gitignore and every path in the installer-managed block: what an update may write."""
     try:
         lines = (Path(repo) / ".gitignore").read_text(errors="replace").splitlines()
     except OSError:
-        return [".gitignore"]
-    paths, inside = [".gitignore"], False
+        return [".gitignore", ".worktreeinclude"]
+    paths, inside = [".gitignore", ".worktreeinclude"], False
     for line in lines:
         if line == GITIGNORE_BLOCK:
             inside = True

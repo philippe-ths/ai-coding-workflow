@@ -94,6 +94,8 @@ Which files each tool and profile receives is defined in `install-manifest.json`
 
 Governance files are **vendored**: the installer adds them to the target's `.gitignore` so they are not committed into the target's history. The full profile also wires the git hooks (`core.hooksPath`) automatically.
 
+A new git worktree gets the vendored files too: the `post-checkout` hook copies them when git makes the worktree, and the installer's block in `.worktreeinclude` has Claude Code copy them when it makes one. The hook does not run for `git worktree add --no-checkout`, from inside a worktree that lacks the files itself, or in a submodule or bare repository. To repair a worktree that lacks them, run `.ai-policy/scripts/provision-worktree.sh <worktree>` from the main checkout.
+
 ### Wiring in your project's own checks
 
 After installing, run validation in the target:

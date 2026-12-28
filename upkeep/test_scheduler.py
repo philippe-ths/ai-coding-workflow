@@ -576,6 +576,17 @@ class AiwSync(unittest.TestCase):
         scheduler.sync_aiw()
         self.assertEqual(version(self.target), before)
 
+    def test_an_update_that_changes_a_committed_worktree_list_is_reported(self):
+        own = os.path.join(self.target, ".worktreeinclude")
+        with open(own, "w") as fh:
+            fh.write(".env\n")
+        git(self.target, "add", "-f", ".worktreeinclude")
+        git(self.target, "commit", "--no-verify", "-q", "-m", "own list")
+        self.release()
+        scheduler.sync_aiw()
+        self.assertEqual(self.entry()["status"], "changed")
+        self.assertIn(".worktreeinclude", self.entry()["why"])
+
     def test_an_update_that_changes_a_committed_file_is_reported(self):
         gi = os.path.join(self.target, ".gitignore")
         with open(gi) as fh:

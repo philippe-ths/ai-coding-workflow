@@ -314,6 +314,15 @@ sed -i.bak '/NEW_SEEDED_SETTING:=/s/^/# /' "$T/.ai-policy/policy.env" && rm -f "
 if grep -qxF ': "${NEW_SEEDED_SETTING:=42}"' "$T/.ai-policy/policy.env"; then ok "commented-out assignment is re-added as a setting"; else bad "commented-out assignment counted as present"; fi
 present "$T" .ai-policy/policy.env
 
+echo "a target's own post-checkout hook is kept and the operator told:"
+T="$(new_target own-post-checkout)"
+"$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude >/dev/null 2>&1
+echo own > "$T/.githooks/post-checkout"
+out="$("$UPDATE" --source "$ROOT_DIR" --target "$T" 2>&1)"
+if [ "$(cat "$T/.githooks/post-checkout")" = own ]; then ok "own hook kept"; else bad "own hook overwritten"; fi
+if grep -q '^note: .githooks/post-checkout' <<< "$out"; then ok "update passes the note on"; else bad "update dropped the note"; fi
+if grep -q '^Seeded files: the target already has every setting' <<< "$out"; then ok "seeded line still printed"; else bad "seeded line lost"; fi
+
 echo
 echo "Results: $pass passed, $fail failed."
 [ "$fail" -eq 0 ]
