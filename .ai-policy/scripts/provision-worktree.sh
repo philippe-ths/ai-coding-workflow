@@ -14,7 +14,11 @@ while IFS= read -r entry; do
   entry="${entry#/}"
   listed+=(":(top,literal)${entry%/}")
 done < <(LC_ALL=C awk -v b="$BEGIN_MARK" -v e="$END_MARK" '$0 == b { on = 1; next } $0 == e { on = 0 } on && NF' "$MAIN/.worktreeinclude" 2>/dev/null)
-[ "${#listed[@]}" -gt 0 ] || exit 0
+if [ "${#listed[@]}" -eq 0 ]; then
+  ! grep -Fxq -- "$BEGIN_MARK" "$MAIN/.gitignore" 2>/dev/null \
+    || echo "ai-workflow: no workflow files copied, so checks will not run in this worktree: $MAIN/.worktreeinclude has lost the ai-workflow block. Update the workflow in $MAIN to restore it." >&2
+  exit 0
+fi
 
 present() { [ -e "$WORKTREE/$1" ] || [ -L "$WORKTREE/$1" ]; }
 
@@ -50,5 +54,5 @@ while IFS= read -r -d '' file; do
 done < "$missing"
 
 [ "$copied" -eq 0 ] || echo "ai-workflow: copied $copied file(s) into this worktree from $MAIN"
-[ "$left" -eq 0 ] || echo "ai-workflow: $left file(s) not copied, such as $example, so some checks may not run here. Either they cannot be read, or this branch's .gitignore lacks the ai-workflow block; add it, then run $MAIN/.ai-policy/scripts/provision-worktree.sh $WORKTREE" >&2
+[ "$left" -eq 0 ] || echo "ai-workflow: $left file(s) not copied, such as $example, so some checks may not run here. Either they cannot be read, or this branch's .gitignore lacks the ai-workflow block; add it, then run: \"$MAIN/.ai-policy/scripts/provision-worktree.sh\" \"$WORKTREE\"" >&2
 exit 0

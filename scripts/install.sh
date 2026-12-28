@@ -160,8 +160,12 @@ copy_tracked() {
 #   * entries are compared AND re-emitted normalised, so an indented "  .claude/"
 #     cannot shadow the real ".claude/" while git ignores nothing.
 write_managed_block() {
-  local gi="$1"
+  local gi="$1" link
   shift
+  if [ -L "$gi" ]; then
+    link="$(readlink "$gi")"
+    case "$link" in /*) gi="$link" ;; *) gi="$(dirname "$gi")/$link" ;; esac
+  fi
   local begin="# >>> ai-workflow (vendored, managed by installer) >>>"
   local end="# <<< ai-workflow <<<"
   touch "$gi"

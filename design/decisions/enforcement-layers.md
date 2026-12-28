@@ -119,6 +119,7 @@ Two routes cover the two ways a worktree is made, from one list, the installer's
 On `git worktree add` git runs the `post-checkout` of the checkout the command was run from, and the hook calls the main checkout's `provision-worktree.sh`.
 So a worktree added from inside one that lacks the hook gets nothing; an absolute `core.hooksPath` would close that, at the price of a worktree of this repository testing the main checkout's hooks instead of its own.
 Claude Code's own worktree feature does not trigger that hook but copies what `.worktreeinclude` lists.
+The list is hidden rather than committed, so a merge that brings in a repository's own `.worktreeinclude` replaces it without git objecting; the script then warns on each new worktree until the next update restores the block.
 Files are copied rather than linked, because a trailing-slash ignore pattern does not match a symlink and a shared state file would carry one tree's validation pass to another ([#464]).
 
 ### pre-commit hook

@@ -298,6 +298,12 @@ before="$(cat "$T/.worktreeinclude" "$T/.git/info/exclude")"
 "$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude >/dev/null 2>&1
 expect "both unchanged" test "$before" = "$(cat "$T/.worktreeinclude" "$T/.git/info/exclude")"
 
+echo "a shipped post-checkout hook is refreshed by a re-install:"
+echo "echo stale" >> "$T/.githooks/post-checkout"
+"$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude >/dev/null 2>&1
+expect "the installer knows its own hook" cmp -s "$ROOT_DIR/.githooks/post-checkout" "$T/.githooks/post-checkout"
+expect "the source hook carries the line it is known by" grep -Fxq 'SHIPPED_BY="ai-workflow installer"' "$ROOT_DIR/.githooks/post-checkout"
+
 echo "a repository's own copy list and post-checkout hook survive:"
 T="$(new_target own-worktree-files)"
 printf '.env\n' > "$T/.worktreeinclude"
@@ -317,6 +323,10 @@ chmod +x "$T/.githooks/post-checkout"
 expect "with the note's line added, a worktree is made" git -C "$T" worktree add -q "$SANDBOX/own-carried" -b own-carried
 expect "and gets the workflow files" test -f "$SANDBOX/own-carried/.ai-policy/hooks/block-pr-merge.sh"
 out="$("$INSTALL" --source "$ROOT_DIR" --target "$T" --tool claude 2>/dev/null)"
+( cd "$T" && mv .worktreeinclude list && ln -s list .worktreeinclude )
+"$INSTALL" --source "$ROOT_DIR" --target "$T" --tool codex >/dev/null 2>&1
+expect "a linked list stays a link" test -L "$T/.worktreeinclude"
+expect "and its file gets the new paths" grep -qxF /AGENTS.md "$T/list"
 expect "a wired own hook survives a re-install" grep -qxF 'echo mine' "$T/.githooks/post-checkout"
 expect "and is not nagged about" test -z "$(grep 'note: .githooks' <<< "$out")"
 

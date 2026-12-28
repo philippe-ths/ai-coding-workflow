@@ -66,8 +66,10 @@ check "from outside the repository" test -f "$SANDBOX/c/.ai-policy/hooks/guard.s
 
 echo "what a worktree already has is kept:"
 echo mine > "$SANDBOX/c/.claude/settings.json"
-rm "$SANDBOX/c/ai-workflow.md"
+rm "$SANDBOX/c/ai-workflow.md" "$SANDBOX/c/.ai-policy/hooks/guard.sh"
+ln -s nowhere "$SANDBOX/c/.ai-policy/hooks/guard.sh"
 bash "$MAIN/.ai-policy/scripts/provision-worktree.sh" "$SANDBOX/c" >/dev/null 2>&1
+check "a link to nowhere kept" test -L "$SANDBOX/c/.ai-policy/hooks/guard.sh"
 check "changed file kept" holds "$SANDBOX/c/.claude/settings.json" mine
 check "missing file restored by hand run" holds "$SANDBOX/c/ai-workflow.md" workflow
 git worktree add -q --no-checkout --detach "$SANDBOX/d" >/dev/null 2>&1
@@ -102,6 +104,8 @@ git checkout -q main
 out="$(git worktree add -q "$SANDBOX/e" unignored 2>&1)"
 check "unignored file not left as clutter" absent "$SANDBOX/e/.claude/settings.json"
 check "worktree is clean" is_clean "$SANDBOX/e"
+( cd "$SANDBOX/e" && printf '%s\n' .claude/ >> .gitignore && eval "$(sed -n 's/.*then run: //p' <<< "$out")" ) >/dev/null 2>&1
+check "the printed command repairs it once the branch ignores the path" test -f "$SANDBOX/e/.claude/settings.json"
 check "the gap is named" grep -q '.claude/settings.json' <<< "$out"
 check "in one line" test "$(grep -c 'not copied' <<< "$out")" -eq 1
 
@@ -118,6 +122,13 @@ check "a branch switch copies nothing" absent "$SANDBOX/b/.ai-policy/hooks/later
 mv .worktreeinclude list.off
 check "no list: worktree still made" git worktree add -q --detach "$SANDBOX/f"
 check "no list: the script itself succeeds" bash .ai-policy/scripts/provision-worktree.sh "$SANDBOX/f"
+cp .gitignore ignore.off
+echo "# >>> ai-workflow (vendored, managed by installer) >>>" >> .gitignore
+echo .env > .worktreeinclude
+out="$(git worktree add -q --detach "$SANDBOX/j" 2>&1)"
+check "a replaced list: worktree still made" test -d "$SANDBOX/j"
+check "a replaced list is reported" grep -q 'has lost the ai-workflow block' <<< "$out"
+mv ignore.off .gitignore
 mv list.off .worktreeinclude
 mv .ai-policy/scripts/provision-worktree.sh script.off
 check "no script: worktree still made" git worktree add -q --detach "$SANDBOX/g"
