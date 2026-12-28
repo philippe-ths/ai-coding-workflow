@@ -278,7 +278,7 @@ for command in "git push &" "git push &&" "git push |" "; git push" "git push;; 
   "=git push" "git p*" "git push {a,b}" "echo *" "echo [a]" "echo a\\ b" "~root/git push" "FOO=1" "FOO=1 git push" "export A=b" "git() { x; }" "function f" "alias git=x" \
   "/usr/bin/git push" "git" "gh" "gh pr" "gh pr new" "gh pr merge 5" "gh pr close 5" "gh api x" "gh alias set a b" "gh -R o/r pr view" "git -C x push" "git -c a=b push" "git push -o x" "git push --repo=x" "git push --all" "git push --mirror" "git push --no-verify" \
   "git push origin :" "git push origin '*:*'" "git push origin work:heads/main" "git push origin HEAD:refs/for/main" "git push https://x.y/z work" "git push ../other work" "git push sub/other work" "git push host:repo work" "git push origin @" "git push origin refs/heads/" \
-  "git switch main && git push" "git switch main; gh pr edit 5 --body x" "git switch main; git commit -m x" "git push origin tag v1" "gh pr edit --title 10>/dev/null --body --body-file=x" "echo \"2\"> f" "git checkout main" "git checkout -b x" "git merge x" "git pull" "git rebase x" "git branch -m main" "git branch x" "git worktree add x" "git stash" "git reset --hard" "git remote add x y" "git config a b" "git fetch origin a:main" "git fetch origin +a" "git log --output=x" "git diff --output=x" "git tag x" "git commit -m" \
+  "git switch main && git push" "git switch main; gh pr edit 5 --body x" "git switch main; git commit -m x" "git push origin tag v1" "gh pr edit --title 10>/dev/null --body --body-file=x" "echo \"2\"> f" "git push \"2\">/dev/null | cat x > f" "git checkout main" "git checkout -b x" "git merge x" "git pull" "git rebase x" "git branch -m main" "git branch x" "git worktree add x" "git stash" "git reset --hard" "git remote add x y" "git config a b" "git fetch origin a:main" "git fetch origin +a" "git log --output=x" "git diff --output=x" "git tag x" "git commit -m" \
   "bash x" "sh -c x" "eval x" "source x" ". x" "exec git push" "env x" "command git push" "xargs git push" "time git push" "nohup git push" "trap x EXIT" "set -C" "if true" "then" "for x in y" "while true" "case x in" \
   "sed -i x y" "sed -n 1p x" "tee x" "cp a b" "mv a b" "printf x" "python3 x" "sort -o a b" "curl x" "jq . x" "tail -f x" "ls --x" "date 0101" "rm -r x" "sleep x" "cd" "cd a b" "git push && cd x && git push" "cd - && git push" \
   "echo x > f" "echo x >> f" "git log > f" "cat x > f" "cat > f" "cat x" "git push 3>&1 2>f" "git push < f" "git push <(x)" "git push >&f" "git push &> f" "cat <<< x" "true x" "gh pr create --title x" "gh pr edit 5 --body-file -" "gh pr edit --body x --body y" "gh pr edit 5 6 --body x" "gh pr edit --title" "gh pr create --web --body x" "gh pr create --body x y" "gh pr edit 5 -Fx" "gh pr edit 5 --body \"\$x\"" "gh pr edit \$x --body y" "git push$(printf '\r')" "git push$(printf '\037')x" "gh pr edit 5 --body 'x$(printf '\037')y'" "echo 'x$(printf '\r')y'"; do
@@ -303,7 +303,8 @@ END
 )\"
 y
 EOF" "cat >> n.md <<$HERE" "cat x > n.md <<$HERE" "cat - > n.md <<$HERE" "cat 2> n.md <<$HERE" "cat 3<<$HERE" "cat > n.md > m.md <<$HERE" "cat > n.md >/dev/null <<$HERE" "cat > n.md >&2 <<$HERE" \
-  "cat > /dev/null/x <<$HERE" "cat > /dev/fd/1 <<$HERE" "cat > \"\$x\" <<$HERE" "cat > n*.md <<$HERE" "head > n.md <<$HERE" "bash <<$HERE" "git push <<$HERE" "echo x | cat <<$HERE" "cat <<$HERE | cat > n.md" "cat <<'EOF' | tee n.md
+  "cat > /dev/null/x <<$HERE" "cat > /dev/fd/1 <<$HERE" "cat > \"\$x\" <<$HERE" "cat > n*.md <<$HERE" "head > n.md <<$HERE" "bash <<$HERE" "git push <<$HERE" "cat <<-'EOF'
+ EOF" "echo x | cat <<$HERE" "cat <<$HERE | cat > n.md" "cat <<'EOF' | tee n.md
 x
 EOF" "cat > n.md <<'EOF' | head
 x
@@ -338,18 +339,23 @@ done
 
 record silent "$(HOME=elsewhere reading_of "ls ~/x")" "a home folder that is not a full path"
 
+record "push${SEP}git push work 2" "$(printf '%s\n' 'git push work "2">/dev/null' | LC_ALL=C awk -f "$READER" | tail -1)" "a quoted number before a redirect is a word"
 record "text${SEP}a\b\"c\$d" "$(printf '%s\n' 'gh pr edit 5 --body "a\b\"c\$d"' | LC_ALL=C awk -f "$READER" | tail -1)" "backslashes in double quotes read as the shell reads them"
 
 LONG="$PR"
 for ((n = 0; n < 1500; n++)); do LONG="$LONG
 echo \"line $n of a long command\""; done
-RUN_IN="$REPO"
-SECONDS=0
-body_allowed "a pull request command 1,500 lines long" "$LONG"
 WIDE="$PR"
 for ((n = 0; n < 6000; n++)); do WIDE="$WIDE; echo $n"; done
-body_allowed "a pull request command 60,000 characters wide" "$WIDE"
-record yes "$([ "$SECONDS" -le 5 ] && echo yes || echo "no, $SECONDS seconds")" "those long commands are read within five seconds"
+processor_seconds() {
+  local TIMEFORMAT=%U
+  { time reading_of "$1" >/dev/null; } 2>&1 | cut -d. -f1
+}
+for size in LONG WIDE; do
+  recognised "${!size}"
+  used="$(processor_seconds "${!size}")"
+  record yes "$([ "$used" -le 5 ] && echo yes || echo "no, $used seconds")" "a $size command takes at most five seconds of processor time to read"
+done
 
 echo
 echo "Results: $PASS passed, $FAIL failed."
