@@ -45,7 +45,7 @@ QUOTED_PATHS="$(
   printf '%s\n' "$ALL_PATHS" |
     while IFS= read -r p; do
       case "$p" in
-        '"'*) printf '%s\n' "$p" ;;
+        ('"'*) printf '%s\n' "$p" ;;
       esac
     done
 )"
