@@ -180,34 +180,78 @@ is_delete_only_push() {
   [ "$PUSH_REFSPECS" -gt 0 ] && [ "$PUSH_DELETIONS" -eq "$PUSH_REFSPECS" ]
 }
 
-push_commands() {
-  local parsed
-  parsed="$(printf '%s' "$COMMAND" | LC_ALL=C awk -f "$ROOT_DIR/.ai-policy/hooks/shell-commands.awk" 2>/dev/null \
-    | awk -F '\037' '$1 == "C" { line = $3; for (k = 4; k <= NF; k++) line = line " " $k; print line }' \
-    | sed -nE 's/^(([{!]|then|do|else) )*(git push( .*)?)$/\3/p')" || parsed=""
-  printf '%s\n' "${parsed:-$COMMAND}"
+PUSH_ANYWHERE='(^|[^[:alnum:]_])git[[:space:]].*push([^[:alnum:]_-]|$)'
+
+git_steps() {
+  printf '%s' "$COMMAND" | LC_ALL=C awk -f "$ROOT_DIR/.ai-policy/hooks/shell-commands.awk" 2>/dev/null \
+    | LC_ALL=C awk -F '\037' -v push="$PUSH_ANYWHERE" '
+      $0 == "BROKEN" { print "unread"; next }
+      $1 == "W" { if ($0 ~ push) print "unread"; next }
+      {
+        for (k = 4; k <= NF; k++) if ($k ~ /(^|\/)git$/) break
+        for (k++; k <= NF && $k ~ /^-/; k++) if ($k ~ /^(-C|-c|--git-dir|--work-tree|--namespace)$/) k++
+        if (k <= NF && $k ~ /^(push|switch|checkout)$/) {
+          line = "git " $k
+          for (k++; k <= NF; k++) line = line " " $k
+          gsub(/[\034\036]/, " ", line)
+          print line
+        } else if ($0 ~ push) print "unread"
+      }'
+}
+
+moves_to_protected_branch() {
+  local step="$1" name="" token protected
+  for token in ${step#git * }; do
+    case "$token" in
+      -q|--quiet|-f|--force) continue ;;
+    esac
+    [ -z "$name" ] || return 1
+    name="$token"
+  done
+  for protected in $PROTECTED_BRANCHES; do
+    [ "$name" != "$protected" ] || return 0
+  done
+  return 1
+}
+
+judge_push() {
+  if is_tag_push "$1"; then
+    return 0
+  fi
+  parse_push_command "$1" || :
+  if targets_protected_branch; then
+    echo "Blocked: '$1' targets protected branch." >&2
+    echo "The refspec writes to a protected branch even though the current branch is not one." >&2
+    echo "Open a pull request instead; merging it is the human's decision." >&2
+    exit 2
+  fi
+  if is_delete_only_push; then
+    return 0
+  fi
+  STANDS_ON_BRANCH_RULE="yes"
+  if [ -n "$MOVED" ]; then
+    echo "Blocked: '$1' after '$MOVED', which moves to a protected branch." >&2
+    echo "Create or switch to an issue-scoped branch before continuing." >&2
+    exit 2
+  fi
 }
 
 STANDS_ON_BRANCH_RULE="no"
+MOVED=""
 case "$COMMAND" in
   git\ commit*) STANDS_ON_BRANCH_RULE="yes" ;;
   *)
-    while IFS= read -r PUSH; do
-      if is_tag_push "$PUSH"; then
-        continue
-      fi
-      parse_push_command "$PUSH" || :
-      if targets_protected_branch; then
-        echo "Blocked: '$PUSH' targets protected branch." >&2
-        echo "The refspec writes to a protected branch even though the current branch is not one." >&2
-        echo "Open a pull request instead; merging it is the human's decision." >&2
-        exit 2
-      fi
-      if is_delete_only_push; then
-        continue
-      fi
-      STANDS_ON_BRANCH_RULE="yes"
-    done <<<"$(push_commands)"
+    STEPS="$(git_steps)" || STEPS="unread"
+    [ -n "$STEPS" ] || STEPS="unread"
+    set -f
+    while IFS= read -r STEP; do
+      case "$STEP" in
+        git\ push*) judge_push "$STEP" ;;
+        unread) judge_push "$COMMAND" ;;
+        *) if moves_to_protected_branch "$STEP"; then MOVED="$STEP"; else MOVED=""; fi ;;
+      esac
+    done <<<"$STEPS"
+    set +f
     ;;
 esac
 [ "$STANDS_ON_BRANCH_RULE" = "yes" ] || exit 0

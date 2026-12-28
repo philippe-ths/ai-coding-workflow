@@ -12,9 +12,9 @@ A correct push or pull request command goes through first time. Two hooks read a
 
 ### Fixed
 
-- `.ai-policy/hooks/shell-commands.awk`: new; splits a shell command into its simple commands, following quotes, separators, redirects, substitutions, here-documents and variables set once to a literal ([#466]).
-- `.ai-policy/hooks/check-pr-verification.sh`: judges each `gh pr create` or `gh pr edit` on its own body, including a multi-line one, one the same command writes with a `cat` here-document, and one at a path that starts with a variable the command sets to a literal ([#466]). A lacking body no longer passes because a later command names a good one, or because an older file sits at the path. A command the reader cannot split, or that only mentions the pull request commands, is treated as before.
-- `.ai-policy/hooks/block-protected-branch-bash.sh`: judges each push on its own arguments ([#466]). A push to a protected branch no longer passes because it is quoted, followed by a `;`, or followed by a command with a tag flag.
+- `.ai-policy/hooks/shell-commands.awk`: new; splits a shell command into its simple commands, following quotes, separators, redirects, substitutions, here-documents and variables set once to a literal, and marks any text known only when the command runs ([#466]).
+- `.ai-policy/hooks/check-pr-verification.sh`: judges each `gh pr create` or `gh pr edit` on its own body, including a multi-line one, one the same command writes with a `cat` here-document, and one at a path that starts with a variable the command sets to a literal ([#466]). It allows a command on this reading only when nothing in it is uncertain, and otherwise decides as before. A lacking body no longer passes because a later command names a good one. A refusal quotes at most 300 characters of the command.
+- `.ai-policy/hooks/block-protected-branch-bash.sh`: judges each push on its own arguments, and refuses a push that follows a switch to a protected branch ([#466]). A push to a protected branch no longer passes because it is quoted, followed by a `;`, or followed by a command with a tag flag.
 
 [#466]: https://github.com/philippe-ths/ai-coding-workflow/issues/466
 

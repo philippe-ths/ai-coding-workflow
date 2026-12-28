@@ -251,112 +251,149 @@ printf '%s' "$COMMAND" \
 
 SEP="$(printf '\037')"
 LINE_BREAK="$(printf '\036')"
+RUNTIME="$(printf '\034')"
+PR_COMMAND='(^|[^[:alnum:]_])gh[[:space:]]+pr[[:space:]]+(create|edit)([^[:alnum:]_-]|$)'
 
 unpack() { printf '%s' "$1" | tr "$LINE_BREAK" '\n'; }
 
 shown() { printf '%s' "$COMMAND" | head -c 300; }
 
-refuse_unreadable_path() {
-  if printf '%s' "$1" | grep -q '[$`]'; then
-    deny "'$(shown)'" "The body file path is built from a shell variable whose value this command does not show. Pass a literal path."
-  fi
-  if [ -z "$1" ] || [ ! -r "$1" ]; then
-    deny "'$(shown)'" "The body file '$1' does not exist yet. Write it in one step and open the pull request in the next, so the justification can be read before it is published."
-  fi
+known_only_when_run() { case "$1" in *"$RUNTIME"*) return 0 ;; esac; return 1; }
+
+mentions_pr_command() { unpack "$1" | tr "$SEP" ' ' | grep -Eq "$PR_COMMAND"; }
+
+leaves_files_alone() {
+  case "$1" in [A-Za-z_]*=*) return 0 ;; esac
+  case "${1##*/}" in
+    cat|cd|cut|echo|export|gh|git|grep|head|ls|printf|sleep|tail|test|tr|true|wc|'[') return 0 ;;
+  esac
+  return 1
 }
 
-body_written_earlier() {
-  local wanted="$1" upto="$2" n=0 line kind path adds content text="" known="no"
-  while IFS= read -r line; do
-    n=$((n + 1))
-    [ "$n" -lt "$upto" ] || break
-    case "$line" in "W$SEP"*) ;; *) continue ;; esac
-    IFS="$SEP" read -r kind path adds content <<<"$line"
-    [ "$path" = "$wanted" ] || continue
-    case "$content" in
-      "="*) ;;
-      *) known="no"; continue ;;
-    esac
-    content="$(unpack "${content#=}")"
-    if [ "$adds" = ">" ]; then
-      text="$content"; known="yes"
-    elif [ "$known" = "yes" ]; then
-      text="$text
-$content"
-    elif [ -r "$wanted" ]; then
-      text="$(cat "$wanted")
-$content"; known="yes"
+undisturbed_between() {
+  local path="$1" after="$2" before="$3" n name
+  for ((n = after + 1; n < before; n++)); do
+    case "${RECORDS[$n]}" in *"${path##*/}"*) return 1 ;; esac
+    case "${RECORDS[$n]}" in "C$SEP"*) ;; *) continue ;; esac
+    IFS="$SEP" read -r _ _ _ name _ <<<"${RECORDS[$n]}"
+    leaves_files_alone "$name" || return 1
+    if [ "$name" = "cd" ]; then
+      case "$path" in /*|"~"/*) ;; *) return 1 ;; esac
     fi
-  done <<<"$PARSED"
-  [ "$known" = "yes" ] || return 1
-  printf '%s' "$text"
+  done
+  return 0
+}
+
+judge_file() {
+  local path="$1" before="$2" n sure target adds content wrote=-1 disk
+  disk="$path"
+  case "$disk" in "~"/*) disk="$HOME/${disk#\~/}" ;; esac
+  for ((n = before - 1; n >= 0; n--)); do
+    case "${RECORDS[$n]}" in "W$SEP"*) ;; *) continue ;; esac
+    IFS="$SEP" read -r _ sure target adds content <<<"${RECORDS[$n]}"
+    [ "${target#./}" = "${path#./}" ] || continue
+    wrote="$n"
+    break
+  done
+  if [ "$wrote" -ge 0 ] && [ "${content#=}" != "$content" ]; then
+    known_only_when_run "$content" && return 2
+    undisturbed_between "$path" "$wrote" "$before" || return 2
+    content="$(unpack "${content#=}")"
+    if [ "$adds" = ">>" ]; then
+      undisturbed_between "$path" -1 "$wrote" || return 2
+      [ ! -r "$disk" ] || content="$(cat "$disk")
+$content"
+    fi
+    if [ "$sure" != "certain" ]; then
+      known_only_when_run "$path" && return 2
+      [ ! -r "$disk" ] || check_body "$(cat "$disk")" "'$(shown)'"
+    fi
+    check_body "$content" "'$(shown)'"
+    BODY_WRITES="$BODY_WRITES $wrote "
+    return 0
+  fi
+  known_only_when_run "$path" && return 2
+  case "$COMMAND" in
+    *"$path"*) ;;
+    *) undisturbed_between "$path" -1 "$before" || return 2 ;;
+  esac
+  [ -f "$disk" ] && [ -r "$disk" ] || return 2
+  check_body "$(cat "$disk")" "'$(shown)'"
 }
 
 judge_pr_command() {
-  local at="$1" record="$2" kind input value="" path="" from="" i=0 action="" written
+  local at="$1" input value="" path="" texts=0 files=0 i action=""
   local -a words
-  IFS="$SEP" read -r -a words <<<"$record"
-  input="${words[1]}"
-  i=2
-  while [ "$i" -lt "${#words[@]}" ]; do
+  IFS="$SEP" read -r -a words <<<"${RECORDS[$at]}"
+  input="${words[2]}"
+  for ((i = 3; i < ${#words[@]}; i++)); do
     case "${words[$i]##*/}|${words[$((i + 1))]:-}|${words[$((i + 2))]:-}" in
       "gh|pr|create"|"gh|pr|edit") action="${words[$((i + 2))]}"; i=$((i + 3)); break ;;
     esac
-    i=$((i + 1))
+    if mentions_pr_command "${words[$i]}"; then return 2; fi
   done
-  [ -n "$action" ] || return 1
-  while [ "$i" -lt "${#words[@]}" ]; do
+  if [ -z "$action" ]; then
+    if mentions_pr_command "${RECORDS[$at]}"; then return 2; fi
+    return 0
+  fi
+  for ((; i < ${#words[@]}; i++)); do
     case "${words[$i]}" in
-      --body-file|-F) from="file"; path="${words[$((i + 1))]:-}"; i=$((i + 1)) ;;
-      --body-file=*) from="file"; path="${words[$i]#*=}" ;;
-      -F?*) from="file"; path="${words[$i]#-F}"; path="${path#=}" ;;
-      --body|-b) [ "$from" = "file" ] || from="text"; value="${words[$((i + 1))]:-}"; i=$((i + 1)) ;;
-      --body=*) [ "$from" = "file" ] || from="text"; value="${words[$i]#*=}" ;;
-      -b?*) [ "$from" = "file" ] || from="text"; value="${words[$i]#-b}"; value="${value#=}" ;;
-      --title|-t|--base|-B|--head|-H|--repo|-R|--label|-l|--assignee|-a|--reviewer|-r|--milestone|-m|--project|-p|--template|-T) i=$((i + 1)) ;;
+      --body-file|-F) files=$((files + 1)); path="${words[$((i + 1))]:-}"; i=$((i + 1)) ;;
+      --body-file=*) files=$((files + 1)); path="${words[$i]#*=}" ;;
+      -F?*) files=$((files + 1)); path="${words[$i]#-F}"; path="${path#=}" ;;
+      --body|-b) texts=$((texts + 1)); value="${words[$((i + 1))]:-}"; i=$((i + 1)) ;;
+      --body=*) texts=$((texts + 1)); value="${words[$i]#*=}" ;;
+      -b?*) texts=$((texts + 1)); value="${words[$i]#-b}"; value="${value#=}" ;;
+      --title|-t|--base|-B|--head|-H|--repo|-R|--label|-l|--assignee|-a|--reviewer|-r|--milestone|-m|--project|-p|--template|-T|--add-*|--remove-*)
+        case "${words[$i]}" in *=*) ;; *) i=$((i + 1)) ;; esac ;;
+      --*) ;;
+      -*[bF]*) return 2 ;;
+      *) if known_only_when_run "${words[$i]}"; then return 2; fi ;;
     esac
-    i=$((i + 1))
   done
-  case "$from" in
-    text) check_body "$(unpack "$value")" "'$(shown)'" ;;
-    file)
-      path="$(unpack "$path")"
-      if [ "$path" = "-" ] && [ "${input#=}" != "$input" ]; then
+  case "$texts/$files" in
+    0/0) [ "$action" = "edit" ] || return 2 ;;
+    1/0)
+      known_only_when_run "$value" && return 2
+      check_body "$(unpack "$value")" "'$(shown)'"
+      ;;
+    0/1)
+      if [ "$path" = "-" ]; then
+        [ "${input#=}" != "$input" ] || return 2
+        known_only_when_run "$input" && return 2
         check_body "$(unpack "${input#=}")" "'$(shown)'"
-        return 0
+      else
+        judge_file "$path" "$at" || return 2
       fi
-      if written="$(body_written_earlier "$path" "$at")"; then
-        check_body "$written" "'$(shown)'"
-        return 0
-      fi
-      case "$path" in "~"/*) path="$HOME/${path#\~/}" ;; esac
-      refuse_unreadable_path "$path"
-      check_body "$(cat "$path")" "'$(shown)'"
       ;;
-    *)
-      [ "$action" = "edit" ] \
-        || deny "'$(shown)'" "The body is not on the command line, so the justification could not be read. Write it to a file and pass --body-file."
-      ;;
+    *) return 2 ;;
   esac
   return 0
 }
 
-hands_text_to_a_shell() {
-  printf '%s\n' "$PARSED" | grep -E "^C$SEP" | tr "$SEP" ' ' \
-    | grep -Eq '(^|[[:space:]/])(bash|sh|zsh|dash|ksh|eval|xargs|ssh)[[:space:]].*gh[[:space:]]+pr[[:space:]]+(create|edit)'
+every_pr_command_is_judged() {
+  local n parsed sure="yes" rc
+  parsed="$(printf '%s' "$COMMAND" | LC_ALL=C awk -f "$(dirname "$0")/shell-commands.awk" 2>/dev/null)" || return 1
+  [ -n "$parsed" ] && [ "$parsed" != "BROKEN" ] || return 1
+  RECORDS=()
+  BODY_WRITES=""
+  while IFS= read -r n; do RECORDS[${#RECORDS[@]}]="$n"; done <<<"$parsed"
+  for ((n = 0; n < ${#RECORDS[@]}; n++)); do
+    case "${RECORDS[$n]}" in "C$SEP"*) ;; *) continue ;; esac
+    rc=0
+    judge_pr_command "$n" || rc=$?
+    [ "$rc" -eq 0 ] || sure="no"
+  done
+  for ((n = 0; n < ${#RECORDS[@]}; n++)); do
+    case "${RECORDS[$n]}" in "W$SEP"*) ;; *) continue ;; esac
+    case "$BODY_WRITES" in *" $n "*) continue ;; esac
+    if mentions_pr_command "${RECORDS[$n]}"; then sure="no"; fi
+  done
+  [ "$sure" = "yes" ]
 }
 
-PARSED="$(printf '%s' "$COMMAND" | LC_ALL=C awk -f "$(dirname "$0")/shell-commands.awk" 2>/dev/null)" || PARSED="BROKEN"
-if [ "$PARSED" != "BROKEN" ] && ! hands_text_to_a_shell; then
-  JUDGED="no"
-  POSITION=0
-  while IFS= read -r RECORD; do
-    POSITION=$((POSITION + 1))
-    case "$RECORD" in
-      "C$SEP"*) if judge_pr_command "$POSITION" "$RECORD"; then JUDGED="yes"; fi ;;
-    esac
-  done <<<"$PARSED"
-  [ "$JUDGED" = "no" ] || exit 0
+if every_pr_command_is_judged; then
+  exit 0
 fi
 
 # `gh pr edit` that does not touch the body leaves the body as it was.
@@ -376,10 +413,10 @@ if printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body-file|-F)([[:space:]
     "~"/*) BODY_PATH="$HOME/${BODY_PATH#\~/}" ;;
   esac
   if printf '%s' "$BODY_PATH" | grep -q '[$`]'; then
-    deny "'$COMMAND'" "The body file path is built from a shell variable, which this hook cannot expand. Pass a literal path."
+    deny "'$(shown)'" "The body file path is built from a shell variable whose value this hook cannot be sure of. Pass a literal path."
   fi
   if [ -z "$BODY_PATH" ] || [ ! -r "$BODY_PATH" ]; then
-    deny "'$COMMAND'" "The body file does not exist yet. Write it in one step and open the pull request in the next, so the justification can be read before it is published."
+    deny "'$(shown)'" "The body file does not exist yet. Write it in one step and open the pull request in the next, so the justification can be read before it is published."
   fi
   BODY="$(cat "$BODY_PATH")"
   READ_IT="yes"
@@ -396,8 +433,8 @@ if [ "$READ_IT" = "no" ]; then
   # template. Fail closed, because a body this hook cannot read is a body it
   # cannot vouch for, and reporting green on an unread input is the shape of
   # failure the validation-state gate was fixed for.
-  deny "'$COMMAND'" "The body is not on the command line, so the justification could not be read. Write it to a file and pass --body-file."
+  deny "'$(shown)'" "The body is not on the command line, so the justification could not be read. Write it to a file and pass --body-file."
 fi
 
-check_body "$BODY" "'$COMMAND'"
+check_body "$BODY" "'$(shown)'"
 exit 0

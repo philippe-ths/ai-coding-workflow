@@ -23,6 +23,16 @@ function read_here_documents(    k, end, line, body, probe) {
   here_done = here_count
 }
 
+function here_text(k,    body, probe) {
+  body = here_body[k]
+  if (here_literal[k]) return body
+  probe = body
+  gsub(/\\[\\$`]/, "", probe)
+  gsub(/\\\$/, "$", body)
+  gsub(/\\`/, "`", body)
+  return (probe ~ /`|\$[A-Za-z0-9_({@*#?!$-]/) ? body RUNTIME : body
+}
+
 function read_single_quoted(    end, value) {
   end = index(substr(text, pos), "'")
   if (!end) { broken = 1; pos = len + 1; return "" }
@@ -68,8 +78,7 @@ function read_double_quoted(    value, c) {
   return value
 }
 
-function read_backticks(    start, inner, c, saved_text, saved_pos, saved_len) {
-  start = pos
+function read_backticks(    inner, c, saved_text, saved_pos, saved_len) {
   pos++
   inner = ""
   while (pos <= len && at(0) != "`") {
@@ -81,9 +90,20 @@ function read_backticks(    start, inner, c, saved_text, saved_pos, saved_len) {
   pos++
   saved_text = text; saved_pos = pos; saved_len = len
   text = inner; pos = 1; len = length(inner)
+  nested++
   read_commands("")
+  nested--
   text = saved_text; pos = saved_pos; len = saved_len
-  return substr(text, start, pos - start)
+  return RUNTIME
+}
+
+function copies_input(id) {
+  return stdin_here[id] && word[id, 1] == "cat" && (words[id] == 1 || (words[id] == 2 && word[id, 2] == "-"))
+}
+
+function only_command(first,    k) {
+  for (k = first + 1; k <= command_count; k++) if (words[k] || written[k]) return 0
+  return command_count >= first
 }
 
 function read_dollar(in_double,    start, name, first, body, depth) {
@@ -93,7 +113,7 @@ function read_dollar(in_double,    start, name, first, body, depth) {
     pos++
     while (pos <= len) {
       if (at(0) == "(") depth++
-      if (at(0) == ")" && --depth == 0) { pos++; return substr(text, start, pos - start) }
+      if (at(0) == ")" && --depth == 0) { pos++; return RUNTIME substr(text, start, pos - start) }
       pos++
     }
     broken = 1
@@ -102,14 +122,16 @@ function read_dollar(in_double,    start, name, first, body, depth) {
   if (at(1) == "(") {
     pos += 2
     first = command_count + 1
+    nested++
     read_commands(")")
-    if (command_count == first && words[first] == 1 && word[first, 1] == "cat" && stdin_here[first] && !written[first]) {
-      body = here_body[stdin_here[first]]
+    nested--
+    if (only_command(first) && copies_input(first) && !written[first]) {
+      body = here_text(stdin_here[first])
       sub(/\n+$/, "", body)
       hidden[first] = 1
       return body
     }
-    return substr(text, start, pos - start)
+    return RUNTIME
   }
   if (at(1) == "{") {
     name = substr(text, pos + 2)
@@ -122,7 +144,7 @@ function read_dollar(in_double,    start, name, first, body, depth) {
     while (pos <= len) {
       if (at(0) == "\\") { pos += 2; continue }
       if (at(0) == "{") depth++
-      if (at(0) == "}" && --depth == 0) { pos++; return substr(text, start, pos - start) }
+      if (at(0) == "}" && --depth == 0) { pos++; return RUNTIME substr(text, start, pos - start) }
       pos++
     }
     broken = 1
@@ -135,6 +157,7 @@ function read_dollar(in_double,    start, name, first, body, depth) {
     pos += 1 + RLENGTH
     return VAR substr(name, 1, RLENGTH) VAR
   }
+  if (at(1) ~ /[0-9@*#?!$-]/) { pos += 2; return RUNTIME "$" at(-1) }
   pos++
   return "$"
 }
@@ -157,6 +180,18 @@ function read_word(    value, c) {
   return value
 }
 
+function next_command(id, separator, depth) {
+  if (id && !words[id] && !written[id] && !stdin_here[id]) {
+    if (follows[id] !~ /[&|]$/ || separator != "\n") follows[id] = separator
+  } else {
+    if (separator == "&" || separator == "|") detached[id] = 1
+    id = start_command()
+    follows[id] = separator
+  }
+  outermost[id] = (depth == 0 && !nested)
+  return id
+}
+
 function start_command() {
   command_count++
   words[command_count] = 0
@@ -165,15 +200,17 @@ function start_command() {
   return command_count
 }
 
-function read_redirect(id,    op, target) {
+function read_redirect(id,    op, target, start) {
   op = substr(text, pos)
   match(op, /^(&>>|&>|<<<|<<-|<<|<&|<>|<|>>|>&|>\||>)/)
   op = substr(op, 1, RLENGTH)
   pos += RLENGTH
   skip_blank()
   if (op == "<<" || op == "<<-") {
+    start = pos
     target = read_word()
     here_count++
+    here_literal[here_count] = (substr(text, start, pos - start) ~ /["'\\]/)
     here_end[here_count] = target
     here_strip[here_count] = (op == "<<-")
     stdin_here[id] = here_count
@@ -188,31 +225,38 @@ function read_redirect(id,    op, target) {
 }
 
 function read_commands(closer,    id, c, depth, value, rest) {
-  id = start_command()
   depth = 0
+  id = next_command(0, "", depth)
   while (1) {
     skip_blank()
     if (pos > len) { if (closer != "") broken = 1; return }
     c = at(0)
-    if (c == "\n") { pos++; read_here_documents(); id = start_command(); continue }
+    if (c == "\n") { pos++; read_here_documents(); id = next_command(id, "\n", depth); continue }
     if (c == "#") {
       while (pos <= len && at(0) != "\n") pos++
       continue
     }
     if (c == ")" && closer == ")" && depth == 0) { pos++; return }
-    if (c == "(") { depth++; pos++; id = start_command(); continue }
-    if (c == ")") { depth--; pos++; id = start_command(); continue }
+    if (c == "(") { depth++; pos++; id = next_command(id, "(", depth); continue }
+    if (c == ")") { depth--; pos++; id = next_command(id, ")", depth); continue }
     rest = substr(text, pos, 24)
     if ((c == "<" || c == ">") && at(1) == "(") {
       pos += 2
-      value = "<()"
+      value = RUNTIME "<()"
+      nested++
       read_commands(")")
+      nested--
       word[id, ++words[id]] = value
       continue
     }
     if (match(rest, /^[0-9]+[<>]/)) { pos += RLENGTH - 1; read_redirect(id); continue }
     if (c == "<" || c == ">" || substr(rest, 1, 2) == "&>") { read_redirect(id); continue }
-    if (c == ";" || c == "&" || c == "|") { pos++; id = start_command(); continue }
+    if (c == ";" || c == "&" || c == "|") {
+      if (at(1) == c && c != ";") { c = c c; pos++ }
+      pos++
+      id = next_command(id, c, depth)
+      continue
+    }
     value = read_word()
     word[id, ++words[id]] = value
   }
@@ -228,8 +272,8 @@ function resolve(value,    out, start, end, name) {
     value = substr(value, end + 1)
     if (name in literal) out = out literal[name]
     else if (name == "HOME" && !(name in assigned)) out = out ENVIRON["HOME"]
-    else if (assigned[name] > 1) out = out UNKNOWN name "@" ++ambiguous
-    else out = out UNKNOWN name
+    else if (assigned[name] > 1) out = out RUNTIME "$" name "@" ++ambiguous
+    else out = out RUNTIME "$" name
   }
   return out value
 }
@@ -259,7 +303,25 @@ function count_assignments(    id, k) {
   }
 }
 
+function changes_variables_unseen(    id, k, first) {
+  for (id = 1; id <= command_count; id++) {
+    for (k = 1; k < words[id] && assignment(word[id, k]); k++) continue
+    first = word[id, k]
+    if (first ~ /^(eval|source|\.|trap)$/ || (first == "printf" && word[id, k + 1] ~ /^-v/)) return 1
+  }
+  return 0
+}
+
+function opens_compound(id) {
+  return word[id, 1] ~ /^(if|while|until|for|select|case|function|[{!]|time|coproc)$/
+}
+
+function runs_for_certain(id) {
+  return outermost[id] && !compound && !detached[id] && follows[id] !~ /[&|)]$/
+}
+
 function take_assignments(id,    k, only, value, name) {
+  if (unseen || compound || !outermost[id] || detached[id] || follows[id] ~ /[|]$/) return
   only = 1
   for (k = 1; k <= words[id]; k++) if (!assignment(word[id, k]) && !(k == 1 && declares(word[id, k]))) only = 0
   if (!only) return
@@ -269,35 +331,35 @@ function take_assignments(id,    k, only, value, name) {
     value = word[id, k]
     sub(/^[^=]*=/, "", value)
     value = resolve(value)
-    if (assigned[name] == 1 && word[id, k] !~ /^[A-Za-z0-9_]*\+=/ && index(value, UNKNOWN) == 0 && value !~ /[$`]/) literal[name] = value
+    if (assigned[name] == 1 && word[id, k] !~ /^[A-Za-z0-9_]*\+=/ && index(value, RUNTIME) == 0) literal[name] = value
   }
 }
 
-function print_command(id,    k, line, body) {
-  for (k = 1; k <= written[id]; k++) {
-    body = "?"
-    if (word[id, 1] == "cat" && words[id] == 1 && stdin_here[id]) body = "=" here_body[stdin_here[id]]
-    print "W" SEP flat(resolve(write_path[id, k])) SEP (write_adds[id, k] ? ">>" : ">") SEP flat(body)
-  }
+function print_command(id,    k, line, sure) {
+  sure = runs_for_certain(id) ? "certain" : "maybe"
+  for (k = 1; k <= written[id]; k++)
+    print "W" SEP sure SEP flat(resolve(write_path[id, k])) SEP (write_adds[id, k] ? ">>" : ">") SEP flat((k == written[id] && copies_input(id)) ? "=" here_text(stdin_here[id]) : "?")
   if (!words[id] || hidden[id]) return
-  line = "C" SEP (stdin_here[id] ? "=" flat(here_body[stdin_here[id]]) : "?")
+  line = "C" SEP sure SEP flat((stdin_here[id] && !(written[id] && copies_input(id))) ? "=" here_text(stdin_here[id]) : "?")
   for (k = 1; k <= words[id]; k++) line = line SEP flat(resolve(word[id, k]))
   print line
 }
 
-BEGIN { SEP = "\037"; VAR = "\035"; UNKNOWN = "$"; ORS = "\n" }
+BEGIN { SEP = "\037"; VAR = "\035"; RUNTIME = "\034"; ORS = "\n" }
 
 { text = text (NR > 1 ? "\n" : "") $0 }
 
 END {
-  gsub(/[\035\036\037]/, "", text)
+  gsub(/[\034\035\036\037]/, "", text)
   len = length(text)
   pos = 1
   read_commands("")
   read_here_documents()
   if (broken) { print "BROKEN"; exit }
   count_assignments()
+  unseen = changes_variables_unseen()
   for (id = 1; id <= command_count; id++) {
+    if (opens_compound(id)) compound = 1
     take_assignments(id)
     print_command(id)
   }
