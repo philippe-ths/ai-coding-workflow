@@ -180,33 +180,66 @@ is_delete_only_push() {
   [ "$PUSH_REFSPECS" -gt 0 ] && [ "$PUSH_DELETIONS" -eq "$PUSH_REFSPECS" ]
 }
 
-judge() {
-  local command="$1" current protected
-  if is_tag_push "$command"; then
-    return 0
+refuse_protected_target() {
+  targets_protected_branch || return 0
+  echo "Blocked: '$1' targets protected branch." >&2
+  echo "The refspec writes to a protected branch even though the current branch is not one." >&2
+  if [ "$1" = "$COMMAND" ]; then
+    echo "If the push names another branch, text after it was read as its target: run the push as a command of its own." >&2
   fi
+  echo "Open a pull request instead; merging it is the human's decision." >&2
+  exit 2
+}
 
-  parse_push_command "$command" || :
-
-  if targets_protected_branch; then
-    echo "Blocked: '$command' targets protected branch." >&2
-    echo "The refspec writes to a protected branch even though the current branch is not one." >&2
-    echo "Open a pull request instead; merging it is the human's decision." >&2
-    exit 2
-  fi
-
-  if is_delete_only_push; then
-    return 0
-  fi
-
+refuse_on_protected_branch() {
+  local current protected
   current="$("$ROOT_DIR/.ai-policy/scripts/current-branch.sh")"
   for protected in $PROTECTED_BRANCHES; do
     if [ "$current" = "$protected" ]; then
-      echo "Blocked: '$command' on protected branch '$current'." >&2
+      echo "Blocked: '$1' on protected branch '$current'." >&2
       echo "Create or switch to an issue-scoped branch before continuing." >&2
       exit 2
     fi
   done
+}
+
+pushes_only_tags() {
+  local target
+  if [ "$PUSH_REFSPECS" -eq 0 ]; then
+    case " $1 " in
+      *" --follow-tags "*) return 1 ;;
+      *" --tags "*) return 0 ;;
+    esac
+    return 1
+  fi
+  for target in $PUSH_TARGETS; do
+    case "$target" in refs/tags/*) continue ;; esac
+    git show-ref --verify --quiet "refs/tags/$target" || return 1
+    if git show-ref --verify --quiet "refs/heads/$target"; then
+      return 1
+    fi
+  done
+}
+
+judge_recognised_push() {
+  parse_push_command "$1"
+  refuse_protected_target "$1"
+  if pushes_only_tags "$1" || is_delete_only_push; then
+    return 0
+  fi
+  refuse_on_protected_branch "$1"
+}
+
+judge_as_one_string() {
+  if is_tag_push "$1"; then
+    return 0
+  fi
+  parse_push_command "$1" || :
+  refuse_protected_target "$1"
+  if is_delete_only_push; then
+    return 0
+  fi
+  refuse_on_protected_branch "$1"
 }
 
 SEPARATOR="$(printf '\037')"
@@ -216,14 +249,15 @@ case "$COMMAND" in
 esac
 
 if [ "${READING%%[!a-z]*}" != "known" ]; then
-  judge "$COMMAND"
+  judge_as_one_string "$COMMAND"
   exit 0
 fi
 
-while IFS="$SEPARATOR" read -r KIND PUSH; do
-  if [ "$KIND" = "push" ]; then
-    judge "$PUSH"
-  fi
+while IFS="$SEPARATOR" read -r KIND STEP; do
+  case "$KIND" in
+    push) judge_recognised_push "$STEP" ;;
+    commit) refuse_on_protected_branch "$STEP" ;;
+  esac
 done <<<"$READING"
 
 exit 0

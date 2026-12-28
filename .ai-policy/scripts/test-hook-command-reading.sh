@@ -6,6 +6,7 @@ BODY_HOOK="$ROOT_DIR/.ai-policy/hooks/check-pr-verification.sh"
 PUSH_HOOK="$ROOT_DIR/.ai-policy/hooks/block-protected-branch-bash.sh"
 READER="$ROOT_DIR/.ai-policy/hooks/known-commands.awk"
 
+SEP="$(printf '\037')"
 PASS=0
 FAIL=0
 TMP="$(mktemp -d)"
@@ -58,6 +59,7 @@ Fixes the header.'
 GOOD="$TMP/good.md"
 BAD="$TMP/bad.md"
 NEW="$TMP/new.md"
+TAB="$(printf '\t')"
 reset_files() {
   printf '%s\n' "$GOOD_BODY" > "$GOOD"
   printf '%s\n' "$BAD_BODY" > "$BAD"
@@ -76,7 +78,7 @@ judged_on_body() {
 
 echo "A recognised pull request command is judged on the body it carries:"
 
-for after in "; git status" " && gh pr view 5 --json url -q .url" "; sleep 1; echo \"done \$?\"" "; git log main..work --oneline | head -3" "; echo 'gh pr edit 6 --body-file x'"; do
+for after in "; git status" " && gh pr view 5 --json url -q .url" "; git switch -q main" "; gh pr ready 5; gh pr comment 5 --body hi" "; sleep 1; echo \"done \$?\"" "; git log main..work --oneline | head -3" "; echo 'gh pr edit 6 --body-file x'"; do
   judged_on_body "a body file, then$after" \
     "gh pr create --title x --body-file $GOOD$after" "gh pr create --title x --body-file $BAD$after"
 done
@@ -129,10 +131,25 @@ gh pr create --title x --body-file $NEW 2>&1 | tail -1" \
   "$(write_bad "$NEW")
 gh pr create --title x --body-file $NEW 2>&1 | tail -1"
 judged_on_body "a here-document over an older file" \
-  "$(write_good "$BAD")
-gh pr create --title x --body-file $BAD" \
+  "$(write_good "$GOOD")
+gh pr create --title x --body-file $GOOD" \
   "$(write_bad "$GOOD")
 gh pr create --title x --body-file $GOOD"
+body_blocked "a here-document over a lacking file, which stays if the write fails" \
+  "$(write_good "$BAD")
+gh pr create --title x --body-file $BAD"
+judged_on_body "a tab-stripped here-document" \
+  "cat > $NEW <<-'EOF'
+$TAB## Request
+$TAB> fix it
+$TAB## Verification
+$TAB""Ran it.
+${TAB}EOF
+gh pr create --title x --body-file $NEW" \
+  "cat > $NEW <<-'EOF'
+$TAB""Fixes it.
+${TAB}EOF
+gh pr create --title x --body-file $NEW"
 judged_on_body "a here-document, then a commit and a push" \
   "$(write_good "$NEW")
 git add app.py && git commit -qm 'x (#1)' && git push -q 2>&1 | tail -1; gh pr create --title x --body-file $NEW" \
@@ -143,6 +160,10 @@ judged_on_body "a body that names the pull request command" \
 gh pr create --title x --body-file $NEW" \
   "$(write_bad "$NEW" | sed 's/^Fixes/Under bash, gh pr create fixes/')
 gh pr create --title x --body-file $NEW"
+judged_on_body "a change of folder on a line of its own" \
+  "cd $REPO
+gh pr create --title x --body-file $GOOD; date" "cd $REPO
+gh pr create --title x --body-file $BAD; date"
 judged_on_body "a change of folder first" \
   "cd $REPO && $(write_good "$NEW")
 gh pr create --title x --body-file $NEW" \
@@ -171,11 +192,6 @@ body_blocked "a pull request opened only when its here-document failed" \
   "cat > $BAD <<'EOF' || gh pr create --title x --body-file $BAD
 $GOOD_BODY
 EOF"
-chmod a-w "$BAD"
-body_blocked "a here-document over a lacking file that cannot be written" \
-  "$(write_good "$BAD")
-gh pr create --title x --body-file $BAD"
-chmod u+w "$BAD"
 
 echo "A command with anything unlisted gets the original decision:"
 
@@ -216,7 +232,7 @@ push_allowed "a push, then a pull request whose body names a push to main" \
 push_allowed "a push, then a comparison with main" "git push origin work; git log main..work"
 push_allowed "a push, then text that names main" "git push origin work; echo main"
 push_allowed "a deletion with its output redirected" "git push origin :old 2>&1 | tail -1"
-for push in "git push origin HEAD:main" "git push origin main" "git push origin \"HEAD:main\"" "git push -f origin +HEAD:refs/heads/main" "git push origin work v1.0.0 HEAD:main" "git push origin --delete main"; do
+for push in "git push origin HEAD:main" "git push origin main" "git push origin \"HEAD:main\"" "git push -f origin +HEAD:refs/heads/main" "git push origin work v1.0.0 HEAD:main" "git push origin --delete main" "git push origin main --tags" "git push origin HEAD:main v1.0.0" "git push origin \"HEAD:main\" \"--tags\""; do
   push_blocked "$push, piped" "$push 2>&1 | tail -3"
   push_blocked "a push of the branch, then $push" "git push origin work && $push"
 done
@@ -237,8 +253,13 @@ EOF"
 
 ( cd "$REPO" && git checkout -q main )
 push_blocked "the branch pushed while standing on main" "git push origin work 2>&1 | tail -1 && gh pr create --base dev --title x --body-file $GOOD"
+for step in "git commit -m x" "git push" "git push origin main" "git push origin work v1.0.0" "git push --tags --follow-tags"; do
+  push_blocked "a tag pushed from main, then $step" "git push origin v1.0.0 && $step"
+  push_blocked "a branch deleted from main, then $step" "git push origin :old && $step"
+done
 push_blocked "a bare push from main, piped" "git push 2>&1 | tail -1"
 push_blocked "a tag, then a bare push from main" "git push origin v1.0.0 && git push"
+push_allowed "every tag pushed from main, piped" "git push origin --tags 2>&1 | tail -1"
 push_allowed "a tag pushed from main, piped" "git push origin v1.0.0 2>&1 | tail -1"
 push_allowed "a merged branch deleted from main, piped" "git push origin --delete work 2>&1 | tail -1"
 
@@ -248,7 +269,7 @@ PR="gh pr create --title x --body-file $GOOD"
 for command in "git push" "git push 2>&1 | grep -v '^remote:' | tail -2" "git push >/dev/null 2>&1; echo \"\${x} \$? \$y\"" "git push \\
   origin work" "# first
 git push # then" "git push &&
-git status" "$PR --label a,b -d -B main -H work" "gh issue list --state all --json number --jq '.[] | select(.n>=2)'" "rm -f $NEW && ls -la ~/x && wc -l a HEAD~1"; do
+git status" "cd x; git push" "git push; git switch -q main" "$PR --label a,b -d -B main -H work" "gh issue list --state all --json number --jq '.[] | select(.n>=2)'" "rm -f $NEW && ls -la ~/x && wc -l a HEAD~1"; do
   recognised "$command"
 done
 
@@ -257,9 +278,9 @@ for command in "git push &" "git push &&" "git push |" "; git push" "git push;; 
   "=git push" "git p*" "git push {a,b}" "echo *" "echo [a]" "echo a\\ b" "~root/git push" "FOO=1" "FOO=1 git push" "export A=b" "git() { x; }" "function f" "alias git=x" \
   "/usr/bin/git push" "git" "gh" "gh pr" "gh pr new" "gh pr merge 5" "gh pr close 5" "gh api x" "gh alias set a b" "gh -R o/r pr view" "git -C x push" "git -c a=b push" "git push -o x" "git push --repo=x" "git push --all" "git push --mirror" "git push --no-verify" \
   "git push origin :" "git push origin '*:*'" "git push origin work:heads/main" "git push origin HEAD:refs/for/main" "git push https://x.y/z work" "git push ../other work" "git push sub/other work" "git push host:repo work" "git push origin @" "git push origin refs/heads/" \
-  "git switch main" "git checkout main" "git checkout -b x" "git merge x" "git pull" "git rebase x" "git branch -m main" "git branch x" "git worktree add x" "git stash" "git reset --hard" "git remote add x y" "git config a b" "git fetch origin a:main" "git fetch origin +a" "git log --output=x" "git diff --output=x" "git tag x" "git commit -m" \
+  "git switch main && git push" "git switch main; gh pr edit 5 --body x" "git switch main; git commit -m x" "git push origin tag v1" "gh pr edit --title 10>/dev/null --body --body-file=x" "echo \"2\"> f" "git checkout main" "git checkout -b x" "git merge x" "git pull" "git rebase x" "git branch -m main" "git branch x" "git worktree add x" "git stash" "git reset --hard" "git remote add x y" "git config a b" "git fetch origin a:main" "git fetch origin +a" "git log --output=x" "git diff --output=x" "git tag x" "git commit -m" \
   "bash x" "sh -c x" "eval x" "source x" ". x" "exec git push" "env x" "command git push" "xargs git push" "time git push" "nohup git push" "trap x EXIT" "set -C" "if true" "then" "for x in y" "while true" "case x in" \
-  "sed -i x y" "sed -n 1p x" "tee x" "cp a b" "mv a b" "printf x" "python3 x" "sort -o a b" "curl x" "jq . x" "tail -f x" "ls --x" "date 0101" "rm -r x" "sleep x" "cd x" "cd x; git push" "git push && cd x && git push" "cd - && git push" \
+  "sed -i x y" "sed -n 1p x" "tee x" "cp a b" "mv a b" "printf x" "python3 x" "sort -o a b" "curl x" "jq . x" "tail -f x" "ls --x" "date 0101" "rm -r x" "sleep x" "cd" "cd a b" "git push && cd x && git push" "cd - && git push" \
   "echo x > f" "echo x >> f" "git log > f" "cat x > f" "cat > f" "cat x" "git push 3>&1 2>f" "git push < f" "git push <(x)" "git push >&f" "git push &> f" "cat <<< x" "true x" "gh pr create --title x" "gh pr edit 5 --body-file -" "gh pr edit --body x --body y" "gh pr edit 5 6 --body x" "gh pr edit --title" "gh pr create --web --body x" "gh pr create --body x y" "gh pr edit 5 -Fx" "gh pr edit 5 --body \"\$x\"" "gh pr edit \$x --body y" "git push$(printf '\r')" "git push$(printf '\037')x" "gh pr edit 5 --body 'x$(printf '\037')y'" "echo 'x$(printf '\r')y'"; do
   case "$command" in
     "cat x") recognised "$command" ;;
@@ -317,13 +338,18 @@ done
 
 record silent "$(HOME=elsewhere reading_of "ls ~/x")" "a home folder that is not a full path"
 
+record "text${SEP}a\b\"c\$d" "$(printf '%s\n' 'gh pr edit 5 --body "a\b\"c\$d"' | LC_ALL=C awk -f "$READER" | tail -1)" "backslashes in double quotes read as the shell reads them"
+
 LONG="$PR"
 for ((n = 0; n < 1500; n++)); do LONG="$LONG
 echo \"line $n of a long command\""; done
 RUN_IN="$REPO"
 SECONDS=0
 body_allowed "a pull request command 1,500 lines long" "$LONG"
-record yes "$([ "$SECONDS" -le 5 ] && echo yes || echo "no, $SECONDS seconds")" "that long command is read within five seconds"
+WIDE="$PR"
+for ((n = 0; n < 6000; n++)); do WIDE="$WIDE; echo $n"; done
+body_allowed "a pull request command 60,000 characters wide" "$WIDE"
+record yes "$([ "$SECONDS" -le 5 ] && echo yes || echo "no, $SECONDS seconds")" "those long commands are read within five seconds"
 
 echo
 echo "Results: $PASS passed, $FAIL failed."

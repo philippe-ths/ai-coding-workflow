@@ -266,12 +266,10 @@ every_body_was_judged() {
         plain_file "$value" || return 1
         check_body "$(cat "$value")" "'$(shown)'"
         ;;
-      written|maybe-written)
+      written)
         if [ -e "$value" ] || [ -L "$value" ]; then
           plain_file "$value" || return 1
-          if [ "$kind" = "maybe-written" ] || [ ! -w "$value" ]; then
-            check_body "$(cat "$value")" "'$(shown)'"
-          fi
+          check_body "$(cat "$value")" "the body already in '$value', which is what gets published if this command fails to replace it. Write the new body in a step of its own."
         fi
         check_body "$(unpacked "$text")" "'$(shown)'"
         ;;
@@ -305,7 +303,7 @@ if printf '%s' "$COMMAND" | grep -Eq '(^|[[:space:]])(--body-file|-F)([[:space:]
     deny "'$COMMAND'" "The body file path is built from a shell variable, which this hook cannot expand. Pass a literal path."
   fi
   if [ -z "$BODY_PATH" ] || [ ! -r "$BODY_PATH" ]; then
-    deny "'$COMMAND'" "The body file does not exist yet. Write it in one step and open the pull request in the next, so the justification can be read before it is published."
+    deny "'$COMMAND'" "No body file could be read at '$BODY_PATH'. Write the body in one step, then run the pull request command as a command of its own in the next, so the justification can be read before it is published."
   fi
   BODY="$(cat "$BODY_PATH")"
   READ_IT="yes"

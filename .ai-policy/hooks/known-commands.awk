@@ -9,6 +9,8 @@ function next_line() {
 
 function rest() { return substr(line, position) }
 
+function ahead() { return substr(line, position, 200) }
+
 function here_document(marker, strip, literal,    body, found, probe) {
   body = ""
   while (line_number < line_total) {
@@ -34,8 +36,8 @@ function marker_of(text) {
 }
 
 function dollar(quoted,    text, marker, body) {
-  text = rest()
-  if (quoted && match(text, /^[$][(]cat <<('[A-Za-z_]+'|"[A-Za-z_]+"|[A-Za-z_]+)[ \t]*$/)) {
+  text = ahead()
+  if (quoted && length(line) - position < 200 && match(text, /^[$][(]cat <<('[A-Za-z_]+'|"[A-Za-z_]+"|[A-Za-z_]+)[ \t]*$/)) {
     if (here_waiting) return refuse()
     marker = substr(text, 9)
     sub(/[ \t]+$/, "", marker)
@@ -70,7 +72,7 @@ function double_quoted(    value, c) {
   value = ""
   position++
   while (!unknown) {
-    if (match(rest(), /^[^"\\$`]+/)) { value = value substr(line, position, RLENGTH); position += RLENGTH }
+    if (match(ahead(), /^[^"\\$`]+/)) { value = value substr(line, position, RLENGTH); position += RLENGTH }
     c = substr(line, position, 1)
     if (c == "\"") { position++; return value }
     if (c == "") { value = value "\n"; next_line() }
@@ -88,14 +90,14 @@ function double_quoted(    value, c) {
 function read_word(    value, c) {
   value = ""
   bare = 1
-  if (rest() ~ /^=/) return refuse()
-  if (rest() ~ /^~\//) {
+  if (ahead() ~ /^=/) return refuse()
+  if (ahead() ~ /^~\//) {
     if (ENVIRON["HOME"] !~ /^\//) return refuse()
     value = ENVIRON["HOME"]
     position++
   }
   while (!unknown) {
-    if (match(rest(), /^[A-Za-z0-9_.,:@%+=\/-]+/)) { value = value substr(line, position, RLENGTH); position += RLENGTH }
+    if (match(ahead(), /^[A-Za-z0-9_.,:@%+=\/-]+/)) { value = value substr(line, position, RLENGTH); position += RLENGTH }
     c = substr(line, position, 1)
     if (c == "" || c ~ /[ \t;&|<>]/) return value
     if (c == "'") { bare = 0; value = value single_quoted() }
@@ -154,7 +156,7 @@ function close_command(joined) {
 function split_commands(    c, value) {
   open_command("\n")
   while (!unknown) {
-    if (match(rest(), /^[ \t]+/)) position += RLENGTH
+    if (match(ahead(), /^[ \t]+/)) position += RLENGTH
     c = substr(line, position, 1)
     if (c == "" || c == "#") {
       if (here_waiting) { here[here_waiting] = here_document(here_marker, here_strip, here_literal); here_waiting = 0 }
@@ -164,14 +166,17 @@ function split_commands(    c, value) {
     }
     else if (c == "\\" && position == length(line)) next_line()
     else if (c == ";") { position++; close_command(";") }
-    else if (rest() ~ /^(&&|[|][|])/) { position += 2; close_command(c c) }
-    else if (rest() ~ /^[|]([^&]|$)/) { position++; close_command("|") }
-    else if (c == ">" || c == "<" || rest() ~ /^&>/) redirect("")
+    else if (ahead() ~ /^(&&|[|][|])/) { position += 2; close_command(c c) }
+    else if (ahead() ~ /^[|]([^&]|$)/) { position++; close_command("|") }
+    else if (c == ">" || c == "<" || ahead() ~ /^&>/) redirect("")
     else if (c == "&" || c == "|") refuse()
     else {
       value = read_word()
       if (unknown) return
-      if (bare && value ~ /^[0-9]+$/ && substr(line, position, 1) ~ /[<>]/) redirect(value)
+      if (bare && value ~ /^[0-9]+$/ && substr(line, position, 1) ~ /[<>]/) {
+        if (length(value) > 1) refuse()
+        redirect(value)
+      }
       else word[count, ++words[count]] = value
     }
   }
@@ -215,6 +220,7 @@ function list_known_commands(    any, name, body, find) {
   known("git rev-parse", "--abbrev-ref --short --verify --show-toplevel --quiet", "", "^-q$", any, 9)
   known("git rev-list", "--count --left-right", "", "", any, 9)
   known("git branch", "--show-current", "", "^-(vv|a|r)$", any, 0)
+  known("git switch", "--quiet", "-c --create", "^-q$", name, 1)
   known("git remote", "", "", "^-v$", any, 0)
   known("git ls-remote", "--heads --tags", "", "", name, 9)
 
@@ -224,8 +230,10 @@ function list_known_commands(    any, name, body, find) {
   known("gh pr edit", "", body " --base -B --add-label --remove-label --add-assignee --remove-assignee --add-reviewer --remove-reviewer --add-project --remove-project", "", name, 1)
   known("gh pr view", "--comments", "--json --jq -q --repo -R", "", name, 1)
   known("gh pr list", "", find " --head -H --base -B", "", any, 0)
-  known("gh pr checks", "--watch --required", "--json --jq -q --repo -R --interval -i", "", name, 1)
+  known("gh pr checks", "--watch --required --fail-fast", "--json --jq -q --repo -R --interval -i", "", name, 1)
   known("gh pr diff", "--name-only", "--repo -R", "", name, 1)
+  known("gh pr ready", "--undo", "--repo -R", "", name, 1)
+  known("gh pr comment", "", "--body -b --body-file -F --repo -R", "", name, 1)
   known("gh pr status", "", "--json --jq -q --repo -R", "", any, 0)
   known("gh issue view", "--comments", "--json --jq -q --repo -R", "", name, 1)
   known("gh issue list", "", find, "", any, 0)
@@ -282,13 +290,14 @@ function check_push(id,    k, value, seen_remote) {
       if (value !~ /^[A-Za-z0-9_][A-Za-z0-9_-]*$/) refuse()
       continue
     }
+    if (value == "tag") refuse()
     sub(/^[+]/, "", value)
     sub(/^.*:/, "", value)
     if (value ~ /^(refs|heads|tags|remotes)\// && value !~ /^refs\/(heads|tags)\/[^\/]/) refuse()
   }
 }
 
-function check_surroundings(id) {
+function check_surroundings(id,    k) {
   if (input[id] && (before[id] == "|" || name_of[id] !~ /^(cat|git commit|gh (pr|issue) (create|edit|comment))$/)) refuse()
   if (output[id] != "") {
     if (writer || name_of[id] != "cat" || words[id] != 1 || !input[id] || moved_output[id]) refuse()
@@ -296,9 +305,10 @@ function check_surroundings(id) {
     writer = id
   }
   if (name_of[id] == "cd") {
-    if (id != 1 || words[id] != 2 || before[2] != "&&") refuse()
-    moved = 1
+    if (words[id] != 2 || name_of[1] == "git push") refuse()
+    changes_folder = 1
   }
+  if (name_of[id] == "git switch") for (k = id + 1; k <= count; k++) if (name_of[k] ~ /^git (push|commit)$/ || changes_pull_request(k)) refuse()
   if (name_of[id] == "git push") check_push(id)
 }
 
@@ -310,10 +320,10 @@ function check_body_source(id) {
     body_value[id] = here[id]
   }
   if (body_kind[id] != "file") return
-  if (moved && body_value[id] !~ /^\//) refuse()
+  if (changes_folder && body_value[id] !~ /^\//) refuse()
   if (!writer) return
   if (writer > id || output[writer] != body_value[id]) refuse()
-  body_kind[id] = (before[writer] ~ /[;\n]/ && before[writer + 1] != "||") ? "written" : "maybe-written"
+  body_kind[id] = "written"
 }
 
 function packed(value) { gsub(/\n/, LINE_BREAK, value); return value }
@@ -324,7 +334,8 @@ function print_command(id,    k, record) {
     for (k = 3; k <= words[id]; k++) record = record " " word[id, k]
     print record
   }
-  if (body_kind[id] ~ /written/) print body_kind[id] SEPARATOR packed(body_value[id]) SEPARATOR packed(here[writer])
+  if (name_of[id] == "git commit") print "commit" SEPARATOR "git commit"
+  if (body_kind[id] == "written") print body_kind[id] SEPARATOR packed(body_value[id]) SEPARATOR packed(here[writer])
   else if (body_kind[id] != "") print body_kind[id] SEPARATOR packed(body_value[id])
 }
 
