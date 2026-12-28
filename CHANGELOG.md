@@ -6,6 +6,21 @@ The canonical version is the `Version:` header in `ai-workflow.md`. Every bump o
 
 Every `### Removed` bullet must lead with the removed path as a backticked token (`` - `path/to/thing` — explanation``), one removed path per bullet. The update path reads these to know which installed files to delete from a target repo, so the format must stay machine-extractable. `scripts/check-changelog-removals.sh` enforces this (factory-only validation; it is not shipped to target repos).
 
+## 5.42.2 - 2026-12-28
+
+Validation passes, and pushes are possible, on a Mac whose `bash` is the system's own version 3.2.
+
+### Fixed
+
+- `.ai-policy/scripts/tree-fingerprint.sh`: computes the fingerprint under bash 3.2, where it stopped with an error, so no validation pass could be recorded and every push was refused ([#463]).
+- `.ai-policy/scripts/test-unsmithed-prose-hook.sh`: passes under bash 3.2, where 29 of its 46 cases failed because the test sent the hook no input ([#463]).
+
+### Changed
+
+- `.ai-policy/scripts/project-validation.sh`: where `/bin/bash` is not the default `bash`, runs those two suites a second time with it ([#463]). A syntax check cannot find these faults, because bash 3.2 reads the inside of `$(...)` only when it runs.
+
+[#463]: https://github.com/philippe-ths/ai-coding-workflow/issues/463
+
 ## 5.42.1 - 2026-12-28
 
 More correct commands that push, or open or edit a pull request, go through with other commands beside them. The two hooks read a command as one string, so they took `--base main` on a later command for the push target, a `;` for part of a file name, and a multi-line body for a missing one.

@@ -52,8 +52,9 @@ transcript() { local f="$TMP/t-$RANDOM.jsonl"; printf '%s\n' "$@" > "$f"; printf
 
 # hook <transcript> <tool_name> <tool_input json> [extra json]
 hook() {
-  local input
-  input="$(jq -nc --arg t "$1" --arg n "$2" --argjson i "$3" --arg c "$REPO" --argjson x "${4:-{\}}" \
+  local input extra="${4:-}"
+  [ -n "$extra" ] || extra='{}'
+  input="$(jq -nc --arg t "$1" --arg n "$2" --argjson i "$3" --arg c "$REPO" --argjson x "$extra" \
     '{cwd: $c, transcript_path: $t, tool_name: $n, tool_input: $i} + $x')"
   printf '%s' "$input" | HOME="$FAKE_HOME" bash "$HOOK" >/dev/null 2>&1 && echo 0 || echo $?
 }

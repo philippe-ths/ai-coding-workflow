@@ -26,6 +26,12 @@ if [ "$SYNTAX_ERRORS" -gt 0 ]; then
   exit 1
 fi
 
+SUITES_RUN_UNDER_BOTH_BASHES="test-unsmithed-prose-hook test-validation-state"
+BIN_BASH_IS_ANOTHER_BASH=false
+if [ -x /bin/bash ] && ! [ /bin/bash -ef "$(command -v bash)" ]; then
+  BIN_BASH_IS_ANOTHER_BASH=true
+fi
+
 for t in ./.ai-policy/scripts/test-*.sh; do
   [ -x "$t" ] || continue
   base="$(basename "$t" .sh)"
@@ -41,6 +47,14 @@ for t in ./.ai-policy/scripts/test-*.sh; do
       ;;
   esac
   "$t"
+  case " $SUITES_RUN_UNDER_BOTH_BASHES " in
+    *" $base "*)
+      if [ "$BIN_BASH_IS_ANOTHER_BASH" = true ]; then
+        echo "Repeating $base with /bin/bash as bash"
+        PATH="/bin:$PATH" "$t"
+      fi
+      ;;
+  esac
 done
 
 # Reports the size of the checks themselves. Reports only; never gates.

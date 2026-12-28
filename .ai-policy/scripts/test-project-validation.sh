@@ -108,6 +108,36 @@ out_fixed="$(./.ai-policy/scripts/project-validation.sh 2>&1)" || rc=$?
 assert_exit "fixed syntax error passes" 0 "$rc"
 assert_not_contains "fixed syntax error does not report error" "$out_fixed" "Syntax error"
 
+if [ -x /bin/bash ]; then
+  echo ""
+  echo "Suites repeated under /bin/bash:"
+
+  mkdir -p other-bash
+  printf '#!/bin/sh\nexec /bin/bash "$@"\n' > other-bash/bash
+  chmod +x other-bash/bash
+  for suite in test-validation-state test-ordinary; do
+    printf '#!/usr/bin/env bash\necho "%s ran with $(command -v bash)"\n' "$suite" > ".ai-policy/scripts/$suite.sh"
+    chmod +x ".ai-policy/scripts/$suite.sh"
+  done
+
+  rc=0
+  out_both="$(PATH="$SANDBOX/other-bash:$PATH" ./.ai-policy/scripts/project-validation.sh 2>&1)" || rc=$?
+  assert_exit "a repeated suite that passes under both passes" 0 "$rc"
+  assert_contains "a listed suite runs under the default bash" "$out_both" "test-validation-state ran with $SANDBOX/other-bash/bash"
+  assert_contains "a listed suite runs again under /bin/bash" "$out_both" "test-validation-state ran with /bin/bash"
+  assert_not_contains "an unlisted suite is not repeated" "$out_both" "test-ordinary ran with /bin/bash"
+
+  rc=0
+  out_once="$(PATH="/bin:$PATH" ./.ai-policy/scripts/project-validation.sh 2>&1)" || rc=$?
+  assert_exit "a machine whose bash is /bin/bash passes" 0 "$rc"
+  assert_not_contains "a machine whose bash is /bin/bash does not repeat" "$out_once" "Repeating"
+
+  printf '#!/usr/bin/env bash\n[ "$(command -v bash)" != /bin/bash ]\n' > .ai-policy/scripts/test-validation-state.sh
+  rc=0
+  PATH="$SANDBOX/other-bash:$PATH" ./.ai-policy/scripts/project-validation.sh >/dev/null 2>&1 || rc=$?
+  assert_exit "a listed suite failing only under /bin/bash fails validation" 1 "$rc"
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed out of $((PASS + FAIL)) tests."
 
